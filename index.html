@@ -39,7 +39,7 @@ main{max-width:720px;margin:0 auto;padding:14px 14px 90px}
 .row{display:flex;align-items:center;gap:10px}
 .wrap{flex-wrap:wrap}
 .muted{color:var(--muted);font-size:12px}
-.chips{display:flex;gap:8px;margin:12px 0}
+.chips{display:flex;gap:8px;margin:12px 0;flex-wrap:wrap}
 .chip{border:1.5px solid var(--line);background:var(--surface);border-radius:999px;padding:4px 14px;font-size:12px}
 .chip[aria-pressed=true]{background:var(--primary);border-color:var(--primary);color:#fff}
 .case{display:block;text-align:start;width:100%;border:1px solid var(--line);background:var(--surface);border-radius:var(--radius);padding:14px}
@@ -69,7 +69,9 @@ main{max-width:720px;margin:0 auto;padding:14px 14px 90px}
 .doc .t div:first-child{font-weight:600}
 .doc:not(.key){min-height:56px;padding-block:9px}
 .doc:not(.key) .t div:first-child{font-weight:500;font-size:14px;color:#3E4D5C}
-.doc:not(.key) .no{background:transparent;color:var(--muted);font-weight:600}
+.doc .no{background:#E3E8ED;color:#5A6A7A;font-weight:700}
+.doc .no.ok{background:var(--ok);color:#fff}
+.doc .no.partial{background:var(--partial);color:#fff}
 .doc.key{border-inline-start:6px solid var(--primary);background:#F1F6FB;min-height:80px}
 .doc.key .t div:first-child{font-weight:800;font-size:17px;color:var(--ink)}
 .doc .muted{font-size:13px}
@@ -115,6 +117,18 @@ main{max-width:720px;margin:0 auto;padding:14px 14px 90px}
 .strip i.later{background:transparent;border:1.5px dashed #9DB0C4}
 .opt{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:13px}
 .opt input{width:22px;height:22px}
+.status.st-expert{background:#E7EEF6;color:#3C5A7A}
+.status.st-permit{background:var(--partial-bg);color:var(--partial)}
+.status.st-paid{background:var(--ok-bg);color:var(--ok)}
+.stline{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.stdays{margin-top:6px;font-weight:700;font-size:13px}
+.stdays.old{display:inline-block;background:var(--partial-bg);color:var(--partial);padding:2px 10px;border-radius:99px}
+.note{margin-top:4px;white-space:pre-wrap}
+.sheet .stopt{justify-content:flex-start}
+.slotimg{flex:none;width:72px;height:48px;border-radius:8px;object-fit:contain;background:var(--bg);border:1px solid var(--line)}
+.thumbs{display:flex;gap:6px;margin-top:6px}
+.thumbs .slotimg,.thumbs .slotbox{width:64px;height:44px}
+.slotbox{flex:none;border-radius:8px;border:1px dashed #C5CED7}
 .miss{margin:0;padding-inline-start:20px;font-size:12px;color:var(--muted)}
 </style>
 </head>
@@ -185,15 +199,16 @@ const BODY0 = [
   [6,"کروکی یا گزارش پلیس","b_acc","customer","req"],
   [7,"گواهینامه (پشت و رو)","b_vic","customer","req"],
   [8,"کارت خودرو (پشت و رو)","b_vic","customer","req"],
-  [9,"برگ سبز","b_vic","customer","opt"],
-  [10,"فاکتورها","b_vic","customer","req"],
-  [11,"عکس‌های خسارت","b_exp","field","req"],
-  [12,"برگه کارشناسی","b_exp","field","req"],
-  [13,"برگه آنالیز","b_exp","field","req"],
-  [14,"برگ خلاصه پرونده","b_fin","system","sys"],
+  [9,"کارت ملی","b_vic","customer","req"],
+  [10,"برگ سبز","b_vic","customer","opt"],
+  [11,"فاکتورها","b_vic","customer","req"],
+  [12,"عکس‌های خسارت","b_exp","field","req"],
+  [13,"برگه کارشناسی","b_exp","field","req"],
+  [14,"برگه آنالیز","b_exp","field","req"],
+  [15,"برگ خلاصه پرونده","b_fin","system","sys"],
 ];
 const BODY_DOCS = BODY0.map((d, i) => ({no:d[0], title:d[1], group:d[2], source:d[3], kind:d[4], min:1, max:null,
-  vi:1, fin:false, base:d[0], ord:i, pair:[7,8].includes(d[0]), key:[5,7,8,11].includes(d[0])}));
+  vi:1, fin:false, base:d[0], ord:i, pair:[7,8].includes(d[0]), key:[5,7,8,9,12].includes(d[0])}));
 let DOCS = THIRD_DOCS;
 const docsOf = c => (c && c.type === "body") ? BODY_DOCS : THIRD_DOCS;
 const isBody = c => !!c && c.type === "body";
@@ -205,6 +220,43 @@ const vis = (d, c) => d.vi <= nVict(c);
 /* shown number: the final sheets move down when more injured parties are added (21,22 -> 31,32 ...) */
 const baseOf = d => d.fin ? 20 + 10 * (nVict(CASE) - 1) + (d.no - 20) : d.base;
 /* kind: req = must be collected; opt = only in some cases (green sheet); sys = taken from the insurance system on the computer later */
+
+/* ---------- case status ---------- */
+const ST_MAIN = {expert:"کارشناسی", permit:"درخواست مجوز", paid:"پرداخت‌شده"};
+const ST_REASON = {reg:"در حال ثبت", inv:"در انتظار فاکتور", miss:"نقص مدارک"};
+const ST_PHR = {reg:"در حال ثبت", inv:"در انتظار فاکتور", miss:"در وضعیت نقص مدارک", permit:"در مرحله‌ی درخواست مجوز"};
+const stOf = c => c.st || "expert";
+const srOf = c => stOf(c) === "expert" ? (c.sr || "reg") : "";
+const daysIn = c => Math.max(0, Math.floor((Date.now() - (c.since || c.created || Date.now())) / 864e5));
+function statusBlock(c) {
+  const st = stOf(c), sr = srOf(c), d = daysIn(c);
+  let txt;
+  if (st === "paid") txt = d === 0 ? "امروز پرداخت شد" : fa(d) + " روز پیش پرداخت شد";
+  else { const ph = ST_PHR[sr || st]; txt = d === 0 ? "امروز · " + ph : fa(d) + " روز " + ph; }
+  const old = d >= 7 && st !== "paid";
+  return `<div class="stline"><span class="status st-${st}">${ST_MAIN[st]}</span>${sr ? `<span class="status later">${ST_REASON[sr]}</span>` : ""}</div>
+    <div class="stdays${old ? " old" : ""}">${esc(txt)}</div>${c.notes ? `<div class="muted note">یادداشت: ${esc(c.notes)}</div>` : ""}`;
+}
+function openStatus(c, done) {
+  const cur = stOf(c), curR = srOf(c);
+  const opt = (st, sr, label) => `<button class="btn block stopt${cur === st && curR === sr ? " primary" : ""}" data-st="${st}" data-sr="${sr}">${label}</button>`;
+  openLayer(`<div class="sheet-bg" id="bg"><div class="sheet stack" role="dialog" aria-label="وضعیت پرونده">
+    <b style="font-size:15.5px">وضعیت پرونده</b><div class="muted">${esc(caseTitle(c))}</div>
+    ${opt("expert", "reg", "کارشناسی: در حال ثبت")}${opt("expert", "inv", "کارشناسی: در انتظار فاکتور")}${opt("expert", "miss", "کارشناسی: نقص مدارک")}
+    ${opt("permit", "", "درخواست مجوز")}${opt("paid", "", "پرداخت‌شده (می‌رود به بایگانی)")}
+    <label class="field"><span>یادداشت کوتاه (اختیاری)</span><input id="st_note" maxlength="120" placeholder="مثلاً منتظر فاکتور تعمیرگاه" value="${esc(c.notes || "")}"></label>
+    <button class="btn block" id="st_savenote">فقط ذخیره‌ی یادداشت</button>
+    <button class="btn block" id="st_x">بستن</button></div></div>`);
+  const finish = async (st, sr, msg) => {
+    const note = $("#st_note").value.trim(), changed = st !== cur || sr !== curR;
+    if (st) { c.st = st; c.sr = sr; if (changed) c.since = Date.now(); }
+    c.notes = note; await putCase(c); closeLayer(); toast(msg); if (done) done();
+  };
+  document.querySelectorAll("#layer [data-st]").forEach(b => b.onclick = () => finish(b.dataset.st, b.dataset.sr, b.dataset.st === "paid" ? "پرونده به بایگانی رفت" : "وضعیت ثبت شد"));
+  $("#st_savenote").onclick = () => finish(null, null, "یادداشت ذخیره شد");
+  $("#st_x").onclick = closeLayer;
+  $("#bg").onclick = e => { if (e.target.id === "bg") closeLayer(); };
+}
 
 /* ---------- storage (IndexedDB, inside this phone's browser) ---------- */
 let DBP = null;
@@ -309,6 +361,13 @@ async function assignCodes() {
   const used = new Set(cs.filter(c => c.code).map(c => c.code));
   for (const c of cs) if (!c.code) { c.code = nextCode(codeBase(c.date_fa), used); used.add(c.code); await putCase(c); }
 }
+async function migrateBody() {
+  for (const c of await allCases()) {
+    if (c.type !== "body" || c.bm) continue;
+    for (const f of await caseFiles(c.id)) if (f.no >= 9) { f.no += 1; await putFile(f); }
+    c.bm = 1; await putCase(c);
+  }
+}
 const folderOf = c => c.code || codeBase(c.date_fa);
 /* the appraiser's tag (e.g. first name) starts the folder name so two appraisers never create the same folder: Ali-050912, Ali-050912-1 */
 const cleanTag = t => String(t || "").replace(/[\\/:*?"<>|.\s]+/g, "").slice(0, 12);
@@ -391,6 +450,7 @@ async function route() {
   const h = location.hash.replace(/^#/, "") || "/";
   try {
     await assignCodes();
+    await migrateBody();
     if (h === "/") return await renderHome();
     if (h === "/new") return renderNew("third");
     const nm = h.match(/^\/new\/(third|body)$/);
@@ -408,42 +468,52 @@ window.addEventListener("hashchange", route);
 window.addEventListener("unhandledrejection", e => { const r = e.reason; toast("خطا: " + ((r && r.message) || r)); });
 
 /* ---------- home ---------- */
+const FILT = [["all", "همه"], ["reg", "در حال ثبت"], ["inv", "در انتظار فاکتور"], ["miss", "نقص مدارک"], ["permit", "درخواست مجوز"]];
+const stKey = c => srOf(c) || stOf(c);
 async function renderHome() {
   setBar("بایگانی مدارک خسارت");
+  const xb = document.createElement("button"); xb.id = "xl"; xb.textContent = "خروجی اکسل"; $("#bar").appendChild(xb); xb.onclick = exportExcel;
   try { await cleanOrphans(); } catch (e) {}
   const cases = await allCases();
   const rows = [];
   for (const c of cases) { const f = await caseFiles(c.id); rows.push({...c, ...sumOf(f, c), updated: Math.max(c.created, ...f.map(x => x.created || 0))}); }
   rows.sort((a, b) => b.updated - a.updated);
-  const mine = rows.filter(c => typeOf(c) === homeType);
-  const nThird = rows.filter(c => typeOf(c) === "third").length, nBody = rows.length - nThird;
-  const list = mine.filter(c => filter === "all" || c.done < c.total);
+  const arch = c => stOf(c) === "paid";
+  const act = rows.filter(c => !arch(c));
+  const nT = act.filter(c => typeOf(c) === "third").length, nB = act.filter(c => typeOf(c) === "body").length, nA = rows.length - act.length;
+  const inArch = homeType === "archive";
+  const mine = inArch ? rows.filter(arch) : act.filter(c => typeOf(c) === homeType);
+  if (!FILT.some(f => f[0] === filter)) filter = "all";
+  const cnt = k => k === "all" ? mine.length : mine.filter(c => stKey(c) === k).length;
+  const list = inArch || filter === "all" ? mine : mine.filter(c => stKey(c) === filter);
+  const empty = inArch ? "بایگانی خالی است. پرونده‌ای که «پرداخت‌شده» شود اینجا می‌آید و حذف نمی‌شود."
+    : (mine.length ? "پرونده‌ای با این وضعیت نیست." : "هنوز پرونده‌ی " + TYPE_DIR[homeType] + " ثبت نشده. با «تشکیل پرونده " + TYPE_DIR[homeType] + "» شروع کنید.");
   $("#main").innerHTML = `
     <div class="chips" role="tablist" aria-label="نوع پرونده" style="margin-top:0">
-      <button class="chip" role="tab" aria-pressed="${homeType === "third"}" data-t="third" style="flex:1">ثالث (${fa(nThird)})</button>
-      <button class="chip" role="tab" aria-pressed="${homeType === "body"}" data-t="body" style="flex:1">بدنه (${fa(nBody)})</button>
+      <button class="chip" role="tab" aria-pressed="${homeType === "third"}" data-t="third" style="flex:1">ثالث (${fa(nT)})</button>
+      <button class="chip" role="tab" aria-pressed="${homeType === "body"}" data-t="body" style="flex:1">بدنه (${fa(nB)})</button>
+      <button class="chip" role="tab" aria-pressed="${inArch}" data-t="archive" style="flex:1">بایگانی (${fa(nA)})</button>
     </div>
-    <a class="btn primary block" href="#/new/${homeType}">تشکیل پرونده ${TYPE_DIR[homeType]}</a>
-    <div class="chips" role="group" aria-label="فیلتر">
-      <button class="chip" aria-pressed="${filter === "all"}" data-f="all">همه (${fa(mine.length)})</button>
-      <button class="chip" aria-pressed="${filter === "open"}" data-f="open">ناقص (${fa(mine.filter(c => c.done < c.total).length)})</button>
-    </div>
-    <div>${list.length ? list.map(caseCard).join("") : `<div class="empty">${mine.length ? "پرونده‌ی ناقصی وجود ندارد." : "هنوز پرونده‌ی " + TYPE_DIR[homeType] + " ثبت نشده. با «تشکیل پرونده " + TYPE_DIR[homeType] + "» شروع کنید."}</div>`}</div>
-    <div class="info">پرونده‌ها و عکس‌ها داخل مرورگر همین گوشی ذخیره می‌شوند. برای انتقال به کامپیوتر از داخل هر پرونده «ساخت پوشه‌ی ZIP» را بزنید. تا وقتی مطمئن نشده‌اید فایل به کامپیوتر رسیده، داده‌های مرورگر را پاک نکنید.</div>`;
+    ${inArch ? "" : `<a class="btn primary block" href="#/new/${homeType}">تشکیل پرونده ${TYPE_DIR[homeType]}</a>
+    <div class="chips" role="group" aria-label="فیلتر وضعیت">${FILT.map(f => `<button class="chip" aria-pressed="${filter === f[0]}" data-f="${f[0]}">${f[1]} (${fa(cnt(f[0]))})</button>`).join("")}</div>`}
+    <div style="margin-top:12px">${list.length ? list.map(caseCard).join("") : `<div class="empty">${empty}</div>`}</div>
+    <div class="info">پرونده‌ها و عکس‌ها داخل مرورگر همین گوشی ذخیره می‌شوند. برای انتقال به کامپیوتر از داخل هر پرونده «ساخت پوشه‌ی ZIP» را بزنید. تا وقتی مطمئن نشده‌اید فایل به کامپیوتر رسیده، داده‌های مرورگر را پاک نکنید. پرونده‌ی «پرداخت‌شده» به بایگانی می‌رود و حذف نمی‌شود.</div>`;
   document.querySelectorAll("[data-f]").forEach(b => b.onclick = () => { filter = b.dataset.f; renderHome(); });
   document.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { homeType = b.dataset.t; lsSet("homeType", homeType); renderHome(); });
   document.querySelectorAll(".case").forEach(b => b.onclick = () => { location.hash = "#/case/" + encodeURIComponent(b.dataset.id); });
   document.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => { const c = await getCase(b.dataset.del); if (c) startDelete(c); });
+  document.querySelectorAll("[data-stc]").forEach(b => b.onclick = async () => { const c = await getCase(b.dataset.stc); if (c) openStatus(c, renderHome); });
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 }
 function caseCard(c) {
-  const pct = Math.round(c.done / c.total * 100);
+  const pct = Math.round(c.done / c.total * 100), paid = stOf(c) === "paid";
   return `<div class="case-wrap"><button class="case" data-id="${esc(c.id)}">
     <div class="row"><b style="flex:1">${esc(caseTitle(c))}</b><span class="status later">${isBody(c) ? "بدنه" : "ثالث"}</span><span class="status ${c.done === c.total ? "ok" : "partial"}">${c.done === c.total ? "کامل" : "ناقص"}</span></div>
     ${metaLines(c)}
+    ${statusBlock(c)}
     <div class="progress"><i style="width:${pct}%"></i></div>
     <div class="muted" style="margin-top:4px">${fa(c.done)} مدرک ضروری کامل از ${fa(c.total)}${c.partial ? "، " + fa(c.partial) + " ناقص" : ""}</div></button>
-    <div class="del-row"><button class="btn small danger" data-del="${esc(c.id)}">حذف پرونده</button></div></div>`;
+    <div class="del-row" style="gap:8px"><button class="btn small" data-stc="${esc(c.id)}">وضعیت</button>${paid ? "" : `<button class="btn small danger" data-del="${esc(c.id)}">حذف پرونده</button>`}</div></div>`;
 }
 
 /* ---------- new case ---------- */
@@ -469,7 +539,7 @@ function renderNew(type) {
     const tag = cleanTag(f.get("tag"));
     if (!tag) return toast("شناسه‌ی کارشناس را وارد کنید");
     lsSet("userTag", tag);
-    const c = {type: body ? "body" : "third", tag, id: "c" + Date.now().toString(36), created: Date.now(), culprit: String(f.get("culprit") || "").trim(), victim: String(f.get("victim")).trim(),
+    const c = {type: body ? "body" : "third", bm: 1, st: "expert", sr: "reg", since: Date.now(), tag, id: "c" + Date.now().toString(36), created: Date.now(), culprit: String(f.get("culprit") || "").trim(), victim: String(f.get("victim")).trim(),
       car_culprit: String(f.get("car_culprit") || "").trim(), car_victim: String(f.get("car_victim")).trim(),
       number: String(f.get("number")).trim(), notes: String(f.get("notes")).trim(),
       date_fa: readJdate("jd_new")};
@@ -496,36 +566,60 @@ function drawCase() {
   const direct = DIR_OK() && !!lsGet("baseName"); // folder already chosen once: the main button saves straight to it
   let html = `<div class="card stack">
       ${metaLines(c)}
+      <div>${statusBlock(c)}</div>
       <div><div class="strip" aria-hidden="true">${strip}</div>
       <b>${fa(s.done)} مدرک ضروری کامل از ${fa(s.total)}</b>
       <div class="muted">${s.total - s.done - s.partial ? fa(s.total - s.done - s.partial) + " مدرک ضروری دریافت نشده" : "همه‌ی مدارک ضروری دریافت شده"}${s.partial ? "، " + fa(s.partial) + " مدرک ناقص" : ""}</div>
       <div class="muted">مدارک «از سامانه» و «اختیاری» در درصد تکمیل حساب نمی‌شوند.</div></div>
       ${direct ? `<button class="btn primary block" id="zip">ذخیره در حافظه‌ی گوشی (حتی با پرونده‌ی ناقص)</button>
       <button class="btn block" id="zip2">ذخیره به روش‌های دیگر (ZIP و …)</button>` : `<button class="btn primary block" id="zip">ذخیره‌ی پرونده (حتی با پرونده‌ی ناقص)</button>`}
-      <div class="row"><button class="btn small" id="edit">ویرایش مشخصات</button><button class="btn small danger" id="del">حذف پرونده</button></div></div>`;
-  let last = "", addShown = false;
+      <div class="row wrap"><button class="btn small" id="stbtn">وضعیت</button><button class="btn small" id="edit">ویرایش مشخصات</button>${stOf(c) === "paid" ? "" : `<button class="btn small danger" id="del">حذف پرونده</button>`}</div></div>`;
+  const IDG = {};
+  sheetGroups(c).forEach(g => { g.first = g.nos.slice().sort((a, b) => DOC(a).ord - DOC(b).ord)[0]; g.nos.forEach(no => IDG[no] = g); });
+  DISPNO = {};
+  let last = "", addShown = false, seq = 0;
   const addBtn = !isBody(c) && nVict(c) < MAX_VICTIMS ? `<button class="btn small block" id="addv" style="margin-top:12px">+ افزودن زیان‌دیده‌ی ${VNUM[nVict(c) + 1]}</button>` : "";
   for (const d of DOCS) {
     if (!vis(d, c)) continue;
+    const ig = IDG[d.no];
+    if (ig && ig.first !== d.no) continue; // license / car card / national card of one person = one row
     if (d.fin && !addShown) { html += addBtn; addShown = true; }
     if (d.group !== last) {
       const nm = d.vi > 1 ? ((c.vx[d.vi - 2] || {}).name || "") : "";
       const rm = d.vi > 1 && d.vi === nVict(c) ? `<button class="btn small danger" data-rmv="1">حذف</button>` : "";
       html += `<div class="group row"><span style="flex:1">${GROUPS[d.group]}${nm ? " (" + esc(nm) + ")" : ""}</span>${rm}</div>`; last = d.group;
     }
+    seq++;
+    if (ig) {
+      ig.nos.forEach(no => DISPNO[no] = seq);
+      const sts = ig.nos.map(no => docStatus(DOC(no), (m[no] || []).length)), nOk = sts.filter(x => x === "ok").length, anyHalf = ig.nos.some(no => FILES.some(f => f.no === no && f.half && !f.removed));
+      const gs = nOk === 3 ? "ok" : (nOk || sts.includes("partial") || anyHalf ? "partial" : "missing");
+      const th = ig.nos.map(no => { const f = lastImg(no); return f ? `<img class="slotimg" data-tf="${f.id}" alt="" hidden>` : `<span class="slotbox"></span>`; }).join("");
+      html += `<button class="doc" data-grp="${ig.first}">
+      <span class="no ${gs === "missing" ? "" : gs}">${fa(seq)}</span>
+      <span class="t"><div>گواهینامه، کارت خودرو و کارت ملی ${esc(ig.label)}</div><div class="muted">${ig.nos.map((no, i) => SLOT_CAP[i] + (sts[i] === "ok" ? " ✓" : "")).join(" · ")}</div><div class="thumbs">${th}</div></span>
+      <span class="status ${gs}">${STATUS[gs]}</span></button>`;
+      continue;
+    }
+    DISPNO[d.no] = seq;
     const n = (m[d.no] || []).length, st = docStatus(d, n), hf = FILES.some(f => f.no === d.no && f.half && !f.removed);
     const need = d.min > 1 ? `حداقل ${fa(d.min)} تصویر` : "";
-    html += `<button class="doc${d.key ? " key" : ""}" data-no="${d.no}">
-      <span class="no">${fa(baseOf(d))}</span>
+    const lf = lastImg(d.no), nc = st === "ok" ? "ok" : (st === "partial" || hf ? "partial" : "");
+    html += `<button class="doc" data-no="${d.no}">
+      <span class="no ${nc}">${fa(seq)}</span>
       <span class="t"><div>${esc(d.title)}</div><div class="muted">${SOURCES[d.source]}${n ? "، " + fa(n) + " فایل" : (hf ? "، رو ثبت شد؛ منتظر عکس پشت" : need ? "، " + need : "")}</div></span>
+      ${lf ? `<img class="slotimg" data-tf="${lf.id}" alt="" hidden>` : ""}
       <span class="status ${stClass(d, st)}">${stLabel(d, st)}</span></button>`;
   }
   $("#main").innerHTML = html;
-  document.querySelectorAll(".doc").forEach(b => b.onclick = () => drawDoc(+b.dataset.no));
+  fillThumbs();
+  document.querySelectorAll(".doc[data-no]").forEach(b => b.onclick = () => { RET = null; drawDoc(+b.dataset.no); });
+  document.querySelectorAll(".doc[data-grp]").forEach(b => b.onclick = () => { const g = sheetGroups(CASE).find(x => String(x.nos.slice().sort((p, q) => DOC(p).ord - DOC(q).ord)[0]) === b.dataset.grp); if (g) openGroup(g); });
   const av = $("#addv"); if (av) av.onclick = addVictim;
   const rv = document.querySelector("[data-rmv]"); if (rv) rv.onclick = removeVictim;
   $("#edit").onclick = editMeta;
-  $("#del").onclick = () => startDelete(CASE);
+  const dl = $("#del"); if (dl) dl.onclick = () => startDelete(CASE);
+  $("#stbtn").onclick = () => openStatus(CASE, drawCase);
   $("#zip").onclick = direct ? () => {
     const live = FILES.filter(f => !f.removed);
     if (!live.length) return toast("هنوز فایلی در این پرونده نیست");
@@ -595,6 +689,56 @@ function revokeThumbs() { thumbUrls.forEach(u => URL.revokeObjectURL(u)); thumbU
 function openLayer(html) { $("#layer").innerHTML = html; }
 function closeLayer() { $("#layer").innerHTML = ""; revokeThumbs(); }
 
+let DISPNO = {};
+const thumbCache = new Map();
+async function thumbUrl(f) {
+  const key = f.id + ":" + (f.created || 0) + ":" + f.blob.size;
+  if (thumbCache.has(key)) return thumbCache.get(key);
+  let bmp;
+  try { bmp = await createImageBitmap(f.blob, {resizeWidth: 200, resizeQuality: "medium"}); } catch (e) { return null; }
+  const c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height;
+  c.getContext("2d").drawImage(bmp, 0, 0); if (bmp.close) bmp.close();
+  const b = await new Promise(r => c.toBlob(r, "image/jpeg", 0.7));
+  if (!b) return null;
+  const u = URL.createObjectURL(b); thumbCache.set(key, u); return u;
+}
+async function fillThumbs() {
+  for (const im of document.querySelectorAll("img[data-tf]")) {
+    const f = FILES.find(x => x.id === +im.dataset.tf); if (!f) continue;
+    const u = await thumbUrl(f);
+    if (u && im.isConnected) { im.src = u; im.hidden = false; }
+  }
+}
+const lastImg = no => filesOf(no).filter(f => f.ext !== "pdf").pop();
+
+/* ---------- identity documents of one person: take them one by one, they become one sheet ---------- */
+let RET = null; // when a document sheet was opened from a person's sheet, closing it returns there
+function openGroup(g) {
+  revokeThumbs(); RET = g;
+  const m = countsFrom(FILES);
+  const rows = g.nos.map((no, i) => {
+    const d = DOC(no), files = filesOf(no), n = (m[no] || []).length, st = docStatus(d, n), hf = files.some(f => f.half);
+    const last = files.filter(f => f.ext !== "pdf").pop();
+    const img = last ? `<img class="slotimg" data-tf="${last.id}" alt="" hidden>` : "";
+    const nc = st === "ok" ? "ok" : (st === "partial" || hf ? "partial" : "");
+    const sub = n ? fa(n) + " فایل" : (hf ? "رو ثبت شد؛ منتظر عکس پشت" : "هنوز گرفته نشده");
+    return `<button class="doc" data-slot="${no}"><span class="no ${nc}">${fa(i + 1)}</span>
+      <span class="t"><div>${SLOT_CAP[i]}${d.pair ? " (رو و پشت)" : ""}</div><div class="muted">${sub}</div></span>${img}
+      <span class="status ${stClass(d, st)}">${stLabel(d, st)}</span></button>`;
+  }).join("");
+  openLayer(`<div class="sheet-bg" id="bg"><div class="sheet stack" role="dialog" aria-label="مدارک ${esc(g.label)}">
+    <b style="font-size:15.5px">گواهینامه، کارت خودرو و کارت ملی ${esc(g.label)}</b>
+    ${g.name ? `<div class="muted">${esc(g.name)}</div>` : ""}
+    <div class="muted">یکی‌یکی بگیرید؛ برنامه خودش همه را در یک برگه کنار هم می‌چیند. اگر کارت خودرو نبود، جایش در برگه خالی می‌ماند.</div>
+    <div>${rows}</div>
+    <button class="btn block" id="gclose">بستن</button></div></div>`);
+  fillThumbs();
+  document.querySelectorAll("[data-slot]").forEach(b => b.onclick = () => drawDoc(+b.dataset.slot));
+  const out = () => { RET = null; closeLayer(); drawCase(); };
+  $("#gclose").onclick = out;
+  $("#bg").onclick = e => { if (e.target.id === "bg") out(); };
+}
+
 /* ---------- document sheet ---------- */
 let pending = [];
 const DELETING = new Set();
@@ -614,7 +758,7 @@ function drawDoc(no) {
       ? `<button class="tile err" data-retry="${p.id}">ذخیره نشد<br>دوباره بزنید</button>`
       : `<div class="tile"><div class="spin"></div></div>`).join("");
   openLayer(`<div class="sheet-bg" id="bg"><div class="sheet" role="dialog" aria-label="${esc(d.title)}">
-    <div class="row"><b style="flex:1;font-size:15.5px">${fa(baseOf(d))}. ${esc(d.title)}</b><span class="status ${stClass(d, docStatus(d, nm))}">${stLabel(d, docStatus(d, nm))}</span></div>
+    <div class="row"><b style="flex:1;font-size:15.5px">${DISPNO[no] ? fa(DISPNO[no]) + ". " : ""}${esc(d.title)}</b><span class="status ${stClass(d, docStatus(d, nm))}">${stLabel(d, docStatus(d, nm))}</span></div>
     <div class="muted">${SOURCES[d.source]}${hint ? "، " + hint : ""}</div>
     ${d.pair ? `<div class="muted">${waiting ? "عکس رو ثبت شد؛ حالا عکس پشت را بگیرید." : "اول عکس رو، بعد عکس پشت را بگیرید؛ خودکار کنار هم یک عکس می‌شوند."}</div>` : ""}
     ${d.kind !== "req" ? `<div class="muted">${kindNote(d)}.${d.kind === "sys" ? ` اگر خودتان روی کامپیوتر اضافه می‌کنید، نام فایل را با شماره‌ی <b>${pad(baseOf(d))}</b> شروع کنید تا در ترتیب بنشیند:</div><div class="card" dir="rtl" style="margin-top:6px;word-break:break-all"><bdi>${esc(futureName(d))}</bdi>` : ""}</div>` : ""}
@@ -628,7 +772,7 @@ function drawDoc(no) {
     <input type="file" id="in_cam" accept="image/*" capture="environment" hidden>
     <input type="file" id="in_gal" accept="image/*,application/pdf" multiple hidden>
   </div></div>`);
-  const leave = () => { closeLayer(); drawCase(); };
+  const leave = () => { const r = RET; closeLayer(); if (r) openGroup(r); else drawCase(); };
   $("#close").onclick = leave;
   $("#bg").onclick = e => { if (e.target.id === "bg") leave(); };
   $("#cropopt").onchange = e => lsSet("cropAfter", e.target.checked ? "1" : "0");
@@ -800,6 +944,68 @@ function cropImage(blob, mode) { // resolves a JPEG blob, or null when skipped/c
   });
 }
 
+/* ---------- one combined sheet per person (license, car card, national card) ---------- */
+function sheetGroups(c) {
+  if (isBody(c)) return [{label: "زیان‌دیده", name: c.victim, car: c.car_victim, nos: [7, 8, 9]}];
+  const out = [{label: "مقصر", name: c.culprit, car: c.car_culprit, nos: [4, 6, 5]},
+    {label: "زیان‌دیده", name: c.victim, car: c.car_victim, nos: [12, 14, 13]}];
+  (c.vx || []).forEach((x, i) => { const v = i + 2; out.push({label: "زیان‌دیده‌ی " + VNUM[v], name: x.name, car: x.car, nos: [v * 100 + 12, v * 100 + 14, v * 100 + 13]}); });
+  return out;
+}
+const SLOT_CAP = ["گواهینامه", "کارت خودرو", "کارت ملی"];
+async function composeSheet(g, pick) {
+  const W = 1654, H = 2339, M = 70, headH = 210, FONT = '"Vazirmatn", Tahoma, "Segoe UI", sans-serif';
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const x = c.getContext("2d");
+  x.fillStyle = "#fff"; x.fillRect(0, 0, W, H);
+  x.direction = "rtl"; x.textAlign = "right"; x.textBaseline = "middle";
+  x.fillStyle = "#12202F"; x.font = "bold 62px " + FONT;
+  x.fillText(g.label + (g.name ? " : " + g.name : ""), W - M, 90);
+  if (g.car) { x.fillStyle = "#5A6A7A"; x.font = "40px " + FONT; x.fillText("خودرو: " + g.car, W - M, 160); }
+  x.fillStyle = "#173F63"; x.fillRect(M, headH - 14, W - 2 * M, 4);
+  const slotH = (H - headH - M) / 3;
+  for (let i = 0; i < 3; i++) {
+    const top = headH + i * slotH, bx = M, by = top + 62, bw = W - 2 * M, bh = slotH - 62 - 28;
+    x.fillStyle = "#5A6A7A"; x.font = "bold 34px " + FONT; x.textAlign = "right"; x.fillText(SLOT_CAP[i], W - M, top + 30);
+    const rec = pick[g.nos[i]];
+    if (rec) {
+      const bmp = await createImageBitmap(rec.blob);
+      const k = Math.min(bw / bmp.width, bh / bmp.height), w = bmp.width * k, h = bmp.height * k, px = bx + (bw - w) / 2, py = by + (bh - h) / 2;
+      x.drawImage(bmp, px, py, w, h);
+      x.strokeStyle = "#D3DAE1"; x.lineWidth = 2; x.setLineDash([]); x.strokeRect(px, py, w, h);
+      if (bmp.close) bmp.close();
+    } else {
+      x.strokeStyle = "#C5CED7"; x.lineWidth = 3; x.setLineDash([16, 12]); x.strokeRect(bx, by, bw, bh); x.setLineDash([]);
+    }
+  }
+  const blob = await new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error("sheet")), "image/jpeg", 0.88));
+  c.width = 0; c.height = 0;
+  return blob;
+}
+/* what actually gets written: the per-person sheets plus every other file (extra retakes of those three documents and PDFs stay separate) */
+async function exportItems(chosen) {
+  const live = FILES.filter(f => !f.removed), chosenIds = new Set(chosen.map(f => f.id)), folded = new Set(), items = [];
+  for (const g of sheetGroups(CASE)) {
+    const pick = {};
+    for (const no of g.nos) { if (!DOC(no)) continue; const fs = live.filter(f => f.no === no && f.ext !== "pdf").sort((a, b) => a.k - b.k); if (fs.length) pick[no] = fs[fs.length - 1]; }
+    const ps = Object.values(pick);
+    if (!ps.length || !ps.some(p => chosenIds.has(p.id))) continue;
+    ps.forEach(p => folded.add(p.id));
+    const blob = await composeSheet(g, pick);
+    const ds = g.nos.map(no => DOC(no)).filter(Boolean);
+    const first = Math.min(...ds.map(d => baseOf(d))), ord = Math.min(...ds.map(d => d.ord)) - 0.5;
+    items.push({ord, k: 0, name: `${pad(first)}-${docSlug("برگه یکپارچه " + g.label)}_1.jpg`, plain: `${pad(first)}-sheet_1.jpg`, blob, title: "برگه‌ی یکپارچه‌ی " + g.label});
+  }
+  for (const r of chosen) {
+    if (folded.has(r.id)) continue;
+    const d = DOC(r.no);
+    if (!d) { items.push({ord: 9999, k: r.k, name: `${pad(r.no)}-file_${r.k}.${r.ext}`, plain: `${pad(r.no)}-file_${r.k}.${r.ext}`, blob: r.blob, title: "فایل شماره‌ی " + fa(r.k) + " از مدرک " + fa(r.no)}); continue; }
+    items.push({ord: d.ord, k: r.k, name: fileName(r), plain: `${pad(baseOf(d))}-doc${d.vi > 1 ? "-v" + d.vi : ""}_${r.k}.${r.ext}`, blob: r.blob,
+      title: `مدرک ${fa(baseOf(d))}: ${d.title}، فایل شماره‌ی ${fa(r.k)}`});
+  }
+  return items.sort((a, b) => (a.ord - b.ord) || (a.k - b.k));
+}
+
 /* ---------- export ---------- */
 function exportZip() {
   const live = FILES.filter(f => !f.removed);
@@ -830,11 +1036,11 @@ function exportZip() {
   const zc = $("#z_chg"); if (zc) zc.onclick = () => saveToFolder(live, undefined, true);
 }
 async function buildZip(chosen, after) {
-  const sel = chosen.slice().sort(byDoc);
+  let sel;
   toast("در حال ساخت ZIP…");
   const folder = folderOf(CASE), builtAt = Date.now();
   let blob;
-  try { blob = await makeZip(sel.map(r => ({name: `${TYPE_DIR[typeOf(CASE)]}/${folder}/${fileName(r)}`, blob: r.blob}))); }
+  try { sel = await exportItems(chosen); blob = await makeZip(sel.map(r => ({name: `${TYPE_DIR[typeOf(CASE)]}/${folder}/${r.name}`, blob: r.blob}))); }
   catch (e) { return zipFailed(after); }
   const n = (CASE.exportCount || 0) + 1;
   const zipName = folder + (n > 1 ? "_" + n : "") + ".zip";
@@ -943,8 +1149,8 @@ function askFolder(chosen, after, msg, err) {
   $("#a_x").onclick = () => { closeLayer(); if (after) after(); };
 }
 async function saveToFolder(chosen, after, force) {
-  const sel = chosen.slice().sort(byDoc);
-  if (!sel.length) return toast("فایلی برای ذخیره نیست");
+  let sel = [];
+  if (!chosen.length) return toast("فایلی برای ذخیره نیست");
   const folder = folderOf(CASE), startedAt = Date.now(), bad = [];
   let base = null, dir = null, lastErr = "", g, wrote = 0, skipped = 0;
   const errText = e => ((e && e.name) || "Error") + ": " + ((e && e.message) || "");
@@ -972,6 +1178,10 @@ async function saveToFolder(chosen, after, force) {
     }
     dir = null;
   }
+  openLayer(`<div class="sheet-bg"><div class="sheet stack"><div class="row"><div class="spin"></div><div>در حال ساخت برگه‌ها…</div></div></div></div>`);
+  try { sel = await exportItems(chosen); }
+  catch (e) { return askFolder(chosen, after, "ساخت برگه‌ی یکپارچه انجام نشد.", String(e && e.stack || e).split("\n").slice(0, 3).join(" | ")); }
+  if (!sel.length) { closeLayer(); return toast("فایلی برای ذخیره نیست"); }
   openLayer(`<div class="sheet-bg"><div class="sheet stack" role="dialog" aria-label="ذخیره در پوشه">
     <b style="font-size:15.5px">در حال ذخیره در پوشه…</b><div class="row"><div class="spin"></div><div id="pg">۰ از ${fa(sel.length)}</div></div>
     <div class="muted">این صفحه را نبندید تا کار تمام شود.</div></div></div>`);
@@ -979,8 +1189,8 @@ async function saveToFolder(chosen, after, force) {
     const r = sel[i], pg = $("#pg"); if (pg) pg.textContent = `${fa(i)} از ${fa(sel.length)}`;
     try {
       if (!dir) throw new Error(lastErr || "پوشه ساخته نشد");
-      let name = fileName(r);
-      const plain = `${pad(baseOf(DOC(r.no)))}-doc${DOC(r.no).vi > 1 ? "-v" + DOC(r.no).vi : ""}_${r.k}.${r.ext}`; // simple ASCII name, used if the browser rejects the normal one
+      let name = r.name;
+      const plain = r.plain; // simple ASCII name, used if the browser rejects the normal one
       const getH = async opts => {
         try { return await dir.getFileHandle(name, opts); }
         catch (e) { if (e && e.name === "TypeError" && name !== plain) { name = plain; return await dir.getFileHandle(name, opts); } throw e; }
@@ -1011,7 +1221,7 @@ async function saveToFolder(chosen, after, force) {
       <div class="warn">${fa(bad.length)} فایل از ${fa(sel.length)} نوشته یا تأیید نشد. این پرونده «ذخیره‌شده» ثبت نشد.</div>
       <div class="muted">جای خالی گوشی را بررسی کنید. اگر مشکل ادامه داشت، «دوباره تلاش» را بزنید و پوشه‌ی دیگری انتخاب کنید.</div>
       <div class="muted">فایل‌هایی که ذخیره نشدند:</div>
-      <ul class="miss">${bad.map(x => `<li>مدرک ${fa(baseOf(DOC(x.r.no)))}: ${esc(DOC(x.r.no).title)}، فایل شماره‌ی ${fa(x.r.k)}</li>`).join("")}</ul>
+      <ul class="miss">${bad.map(x => `<li>${esc(x.r.title)}</li>`).join("")}</ul>
       <div class="card" dir="ltr" style="word-break:break-all;font-size:11px">${esc(lastErr)}</div>
       <div class="muted">«دوباره تلاش» فقط همین فایل‌ها را می‌نویسد و بقیه دست نمی‌خورند.</div>
       <button class="btn primary block" id="r_retry">دوباره تلاش</button>
@@ -1019,6 +1229,53 @@ async function saveToFolder(chosen, after, force) {
     $("#r_x").onclick = finish;
     $("#r_retry").onclick = () => saveToFolder(chosen, after);
   }
+}
+
+/* ---------- Excel report (real .xlsx, built on the phone) ---------- */
+const xmlEsc = t => String(t ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").replace(/[&<>"]/g, ch => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[ch]));
+async function exportExcel() {
+  toast("در حال ساخت اکسل…");
+  let blob;
+  try {
+    const cases = (await allCases()).sort((a, b) => b.created - a.created);
+    const head = ["کد", "نوع", "مقصر", "زیان‌دیدگان", "خودروها", "تاریخ مراجعه", "وضعیت", "دلیل", "مدارک کامل", "کل مدارک ضروری", "روز در این وضعیت", "شماره پرونده", "یادداشت"];
+    const rows = [head];
+    for (const c of cases) {
+      const sm = sumOf(await caseFiles(c.id), c), body = isBody(c);
+      const cars = body ? [c.car_victim] : [c.car_culprit && "مقصر: " + c.car_culprit, c.car_victim && "زیان‌دیده: " + c.car_victim].concat((c.vx || []).map((x, i) => x.car && "زیان‌دیده‌ی " + VNUM[i + 2] + ": " + x.car));
+      rows.push([c.code || "", TYPE_DIR[typeOf(c)], body ? "" : c.culprit, [c.victim].concat((c.vx || []).map(x => x.name).filter(Boolean)).join("، "),
+        cars.filter(Boolean).join(" | "), c.date_fa || "", ST_MAIN[stOf(c)], srOf(c) ? ST_REASON[srOf(c)] : "", sm.done, sm.total, daysIn(c), c.number || "", c.notes || ""]);
+    }
+    const col = i => String.fromCharCode(65 + i);
+    const sheetData = rows.map((r, ri) => `<row r="${ri + 1}">${r.map((v, ci) => {
+      const ref = col(ci) + (ri + 1);
+      if (typeof v === "number") return `<c r="${ref}"><v>${v}</v></c>`;
+      if (v === "" || v == null) return "";
+      return `<c r="${ref}" t="inlineStr"${ri === 0 ? ' s="1"' : ""}><is><t xml:space="preserve">${xmlEsc(v)}</t></is></c>`;
+    }).join("")}</row>`).join("");
+    const widths = [14, 8, 16, 22, 28, 13, 14, 16, 11, 14, 14, 13, 30];
+    const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', NS = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"', RNS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    const parts = {
+      "[Content_Types].xml": `${X}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`,
+      "_rels/.rels": `${X}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${RNS}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+      "xl/workbook.xml": `${X}<workbook ${NS} xmlns:r="${RNS}"><sheets><sheet name="پرونده‌ها" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+      "xl/_rels/workbook.xml.rels": `${X}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${RNS}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${RNS}/styles" Target="styles.xml"/></Relationships>`,
+      "xl/styles.xml": `${X}<styleSheet ${NS}><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF173F63"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`,
+      "xl/worksheets/sheet1.xml": `${X}<worksheet ${NS}><sheetViews><sheetView rightToLeft="1" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="18"/><cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData>${sheetData}</sheetData><autoFilter ref="A1:${col(head.length - 1)}${rows.length}"/></worksheet>`,
+    };
+    const zip = await makeZip(Object.entries(parts).map(([name, txt]) => ({name, blob: new Blob([txt], {type: "text/xml"})})));
+    blob = new Blob([zip], {type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+  } catch (e) { return toast("ساخت اکسل انجام نشد"); }
+  const fn = "report-" + todayFa() + ".xlsx", u = URL.createObjectURL(blob);
+  const canShare = (() => { try { return navigator.canShare && navigator.canShare({files: [new File([blob], fn, {type: blob.type})]}); } catch (e) { return false; } })();
+  openLayer(`<div class="sheet-bg"><div class="sheet stack" role="dialog" aria-label="خروجی اکسل">
+    <b style="font-size:15.5px">گزارش اکسل آماده است</b>
+    <div class="muted">همه‌ی پرونده‌ها (از جمله بایگانی) در یک جدول، هر پرونده یک ردیف. داخل اکسل می‌توانید بر اساس وضعیت یا روز فیلتر و مرتب کنید.</div>
+    <a class="btn primary block" id="xdl" href="${u}" download="${fn}">ذخیره در گوشی</a>
+    ${canShare ? `<button class="btn block" id="xsh">ارسال با پیام‌رسان یا برنامه‌ی دیگر</button>` : ""}
+    <button class="btn block" id="xx">بستن</button></div></div>`);
+  $("#xx").onclick = () => { closeLayer(); setTimeout(() => URL.revokeObjectURL(u), 60000); };
+  const sh = $("#xsh"); if (sh) sh.onclick = () => navigator.share({files: [new File([blob], fn, {type: blob.type})], title: fn}).catch(() => {});
 }
 
 /* ---------- delete case (confirmed backup first, queue-safe) ---------- */
