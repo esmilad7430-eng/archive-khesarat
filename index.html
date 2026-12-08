@@ -129,6 +129,17 @@ main{max-width:720px;margin:0 auto;padding:14px 14px 90px}
 .thumbs{display:flex;gap:6px;margin-top:6px}
 .thumbs .slotimg,.thumbs .slotbox{width:64px;height:44px}
 .slotbox{flex:none;border-radius:8px;border:1px dashed #C5CED7}
+#fcam{position:fixed;inset:0;z-index:100;background:#000;color:#fff;overflow:hidden;touch-action:none}
+#fcam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#fcam .fframe{position:absolute;border:3px solid #fff;border-radius:10px;box-shadow:0 0 0 100vmax rgba(0,0,0,.55);pointer-events:none}
+#fcam .ftop{position:absolute;top:0;inset-inline:0;padding:14px 16px 24px;text-align:center;background:linear-gradient(#000b,#0000)}
+#fcam .ftop b{display:block;font-size:15px}
+#fcam .ftop span{font-size:13px;opacity:.9}
+#fcam .fbot{position:absolute;bottom:0;inset-inline:0;padding:24px 16px calc(18px + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:space-between;gap:12px;background:linear-gradient(#0000,#000b)}
+#fcam .shut{width:76px;height:76px;border-radius:50%;border:5px solid #fff;background:rgba(255,255,255,.25);padding:0}
+#fcam .shut:active{background:rgba(255,255,255,.6)}
+#fcam .fbtn{min-width:88px;min-height:48px;border-radius:12px;background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.45);font:inherit;font-weight:700}
+#fcam .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
 .miss{margin:0;padding-inline-start:20px;font-size:12px;color:var(--muted)}
 </style>
 </head>
@@ -186,7 +197,7 @@ const THIRD_DOCS = (() => {
     out.push(mk(e, {no: v * 100 + e.no, title: t, group: "victim" + v, vi: v, base: 20 + (v - 2) * 10 + i + 1}));
   });
   for (const d of DOCS0.filter(d => d.no >= 21)) out.push(mk(d, {base: d.no, fin: true, group: "final"}));
-  out.forEach((d, i) => { d.ord = i; d.pair = PAIR.includes(d.no % 100); if (d.pair) d.min = 1; d.key = KEY_DOCS.includes(d.no % 100); });
+  out.forEach((d, i) => { d.ord = i; d.pair = PAIR.includes(d.no % 100); if (d.pair) d.min = 1; d.key = KEY_DOCS.includes(d.no % 100); d.car = [8, 16].includes(d.no % 100); });
   return out;
 })();
 /* ---------- body-damage (بدنه) file: no culprit, one injured party, no limits on photo counts ---------- */
@@ -208,7 +219,7 @@ const BODY0 = [
   [15,"برگ خلاصه پرونده","b_fin","system","sys"],
 ];
 const BODY_DOCS = BODY0.map((d, i) => ({no:d[0], title:d[1], group:d[2], source:d[3], kind:d[4], min:1, max:null,
-  vi:1, fin:false, base:d[0], ord:i, pair:[7,8].includes(d[0]), key:[5,7,8,9,12].includes(d[0])}));
+  vi:1, fin:false, base:d[0], ord:i, pair:[7,8].includes(d[0]), key:[5,7,8,9,12].includes(d[0]), car: d[0] === 12}));
 let DOCS = THIRD_DOCS;
 const docsOf = c => (c && c.type === "body") ? BODY_DOCS : THIRD_DOCS;
 const isBody = c => !!c && c.type === "body";
@@ -355,11 +366,15 @@ const kindNote = d => d.kind === "sys" ? "از سامانه؛ بعداً روی 
 const futureName = d => `${pad(baseOf(d))}-${docSlug(d.title)}_1`;
 /* case code = Jalali date as YYMMDD; 2nd visit of the same day = YYMMDD-1, 3rd = YYMMDD-2 ... */
 const codeBase = dateFa => { const d = String(dateFa || "").replace(/\D/g, ""); return d.length === 8 ? d.slice(2) : "000000"; };
+function makeCode(dateFa, tag, used) {
+  const base = codeBase(dateFa), t = cleanTag(tag).toUpperCase();
+  for (let n = 1; ; n++) { const code = `${base}-${pad(n)}${t ? "-" + t : ""}`; if (!used.has(code)) return code; }
+}
 function nextCode(base, used) { if (!used.has(base)) return base; let k = 1; while (used.has(base + "-" + k)) k++; return base + "-" + k; }
 async function assignCodes() {
   const cs = (await allCases()).sort((a, b) => a.created - b.created);
   const used = new Set(cs.filter(c => c.code).map(c => c.code));
-  for (const c of cs) if (!c.code) { c.code = nextCode(codeBase(c.date_fa), used); used.add(c.code); await putCase(c); }
+  for (const c of cs) if (!c.code) { c.code = makeCode(c.date_fa, c.tag, used); used.add(c.code); await putCase(c); }
 }
 async function migrateBody() {
   for (const c of await allCases()) {
@@ -526,7 +541,7 @@ function renderNew(type) {
     <label class="field"><span>خودروی مقصر (اختیاری)</span><input name="car_culprit" placeholder="مثلاً پراید ۱۳۱"></label>`}
     <label class="field"><span>نام زیان‌دیده</span><input name="victim" required></label>
     <label class="field"><span>خودروی زیان‌دیده (اختیاری)</span><input name="car_victim" placeholder="مثلاً پژو ۲۰۷"></label>
-    <label class="field"><span>شناسه‌ی کارشناس (مثلاً اسم کوچک؛ اول اسم پوشه می‌آید)</span><input name="tag" required maxlength="12" value="${esc(lsGet("userTag") || "")}"></label>
+    <label class="field"><span>شناسه‌ی کارشناس (مثلاً M یا SH؛ آخر کد پوشه می‌آید)</span><input name="tag" required maxlength="12" value="${esc(lsGet("userTag") || "")}"></label>
     <div class="field"><span>تاریخ مراجعه</span>${jdateHtml("jd_new", todayFa())}</div>
     <label class="field"><span>شماره پرونده (اختیاری)</span><input name="number" inputmode="numeric"></label>
     <label class="field"><span>یادداشت (اختیاری)</span><textarea name="notes"></textarea></label>
@@ -544,7 +559,7 @@ function renderNew(type) {
       number: String(f.get("number")).trim(), notes: String(f.get("notes")).trim(),
       date_fa: readJdate("jd_new")};
     await assignCodes();
-    c.code = nextCode(tagBase(c.date_fa, c.tag), new Set((await allCases()).map(x => x.code)));
+    c.code = makeCode(c.date_fa, c.tag, new Set((await allCases()).map(x => x.code)));
     await putCase(c);
     location.hash = "#/case/" + encodeURIComponent(c.id);
   };
@@ -677,7 +692,7 @@ function editMeta() {
       CASE.date_fa = nd;
       if (!CASE.lastExport) {
         const used = new Set((await allCases()).filter(x => x.id !== CASE.id).map(x => x.code));
-        CASE.code = nextCode(tagBase(CASE.date_fa, CASE.tag), used);
+        CASE.code = makeCode(CASE.date_fa, CASE.tag, used);
       } else toast("تاریخ عوض شد ولی کد تغییر نکرد، چون قبلاً ZIP ساخته‌اید");
     }
     await putCase(CASE); closeLayer(); drawCase(); toast("ذخیره شد");
@@ -739,6 +754,80 @@ function openGroup(g) {
   $("#bg").onclick = e => { if (e.target.id === "bg") out(); };
 }
 
+/* ---------- in-app camera with a document-shaped frame (everything except car photos) ---------- */
+const isCardDoc = d => /گواهینامه|کارت/.test(d.title);
+const canFrame = d => d.source !== "system" && !d.car;
+function camHelp(no, e) {
+  const name = e && e.name, secure = window.isSecureContext;
+  let why, steps;
+  if (!secure || name === "Unsupported") {
+    why = "برنامه از روی یک فایل یا آدرس ناامن باز شده و مرورگر اجازه‌ی دوربین نمی‌دهد.";
+    steps = ["در کروم، آدرس گیت‌هاب برنامه (که با https شروع می‌شود) را باز کنید، نه فایل دانلودشده را.", "اگر برنامه را روی صفحه‌ی اصلی نصب کرده‌اید، آن را از لینک گیت‌هاب دوباره نصب کنید."];
+  } else if (name === "NotAllowedError" || name === "SecurityError") {
+    why = "اجازه‌ی دوربین به این سایت داده نشده است.";
+    steps = ["کروم: روی آیکون کنار آدرس بزنید ← مجوزها ← دوربین ← اجازه.", "یا کروم ← سه نقطه ← تنظیمات ← تنظیمات سایت ← دوربین ← این سایت را از «مسدود» به «مجاز» ببرید.", "اگر برنامه نصب‌شده است: نگه‌داشتن روی آیکون برنامه ← اطلاعات برنامه ← مجوزها ← دوربین ← مجاز.", "تنظیمات گوشی ← برنامه‌ها ← Chrome ← مجوزها ← دوربین ← «همیشه مجاز» یا «فقط هنگام استفاده».", "بعد از تغییر، صفحه را ببندید و دوباره باز کنید."];
+  } else if (name === "NotFoundError") {
+    why = "دوربینی پیدا نشد."; steps = ["مطمئن شوید دوربین گوشی کار می‌کند."];
+  } else {
+    why = "دوربین باز نشد" + (name ? " (" + name + ")" : "") + ". ممکن است برنامه‌ی دیگری از دوربین استفاده کند."; steps = ["برنامه‌های دیگری که دوربین را باز دارند ببندید و دوباره امتحان کنید."];
+  }
+  openLayer(`<div class="sheet-bg"><div class="sheet stack" role="dialog" aria-label="مشکل دوربین">
+    <b style="font-size:15.5px">دوربین با کادر باز نشد</b><div>${why}</div>
+    <ol class="miss">${steps.map(t => `<li>${t}</li>`).join("")}</ol>
+    <div class="muted">تا درست شدن، می‌توانید از «دوربین گوشی» یا «گالری» استفاده کنید؛ آن‌ها بدون کادر کار می‌کنند.</div>
+    <button class="btn block" id="ch_back">بازگشت</button></div></div>`);
+  $("#ch_back").onclick = () => drawDoc(no);
+}
+async function framedCamera(no) {
+  const d = DOC(no);
+  if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return camHelp(no, {name: "Unsupported"});
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: "environment"}, width: {ideal: 3840}, height: {ideal: 2160}}, audio: false}); }
+  catch (e) { return camHelp(no, e); }
+  try { await stream.getVideoTracks()[0].applyConstraints({advanced: [{focusMode: "continuous"}]}); } catch (e) {}
+  const card = isCardDoc(d), L = card ? 1.586 : 1.414, waitingBack = filesOf(no).some(f => f.half);
+  let land = card || /برگ سبز/.test(d.title), shots = 0, geo = null;
+  const ov = document.createElement("div"); ov.id = "fcam";
+  ov.innerHTML = `<video playsinline muted autoplay></video><div class="fframe"></div><div class="flash"></div>
+    <div class="ftop"><b></b><span></span></div>
+    <div class="fbot"><button class="fbtn" id="f_done">تمام</button><button class="shut" id="f_shot" aria-label="گرفتن عکس"></button><button class="fbtn" id="f_rot">چرخش کادر</button></div>`;
+  document.body.appendChild(ov);
+  const v = ov.querySelector("video"), fr = ov.querySelector(".fframe"), fl = ov.querySelector(".flash"), tb = ov.querySelector(".ftop b"), ts = ov.querySelector(".ftop span");
+  v.srcObject = stream; v.play().catch(() => {});
+  const ui = () => {
+    const side = d.pair ? ((shots % 2 === 0) !== waitingBack ? "عکس رو" : "عکس پشت") : "";
+    tb.textContent = d.title + (side ? " — " + side : "");
+    ts.textContent = shots ? fa(shots) + " عکس گرفته شد · وقتی تمام شد «تمام» را بزنید" : "مدرک را کامل داخل کادر بگذارید و دکمه‌ی گرد را بزنید";
+  };
+  const layout = () => {
+    const cw = ov.clientWidth, ch = ov.clientHeight, top = 84, bot = 150, aw = cw * 0.94, ah = ch - top - bot, a = land ? L : 1 / L;
+    const fw = Math.min(aw, ah * a), fh = fw / a, fx = (cw - fw) / 2, fy = top + (ah - fh) / 2;
+    Object.assign(fr.style, {left: fx + "px", top: fy + "px", width: fw + "px", height: fh + "px"});
+    geo = {cw, ch, fx, fy, fw, fh};
+  };
+  const close = () => { window.removeEventListener("resize", layout); window.removeEventListener("hashchange", close); stream.getTracks().forEach(t => t.stop()); ov.remove(); };
+  window.addEventListener("resize", layout); window.addEventListener("hashchange", close);
+  layout(); ui();
+  ov.querySelector("#f_done").onclick = close;
+  ov.querySelector("#f_rot").onclick = () => { land = !land; layout(); };
+  ov.querySelector("#f_shot").onclick = () => {
+    const vw = v.videoWidth, vh = v.videoHeight; if (!vw || !vh) return;
+    const {cw, ch, fx, fy, fw, fh} = geo, sc = Math.max(cw / vw, ch / vh), offX = (cw - vw * sc) / 2, offY = (ch - vh * sc) / 2, m = fw * 0.02;
+    const x0 = Math.max(0, (fx - m - offX) / sc), y0 = Math.max(0, (fy - m - offY) / sc);
+    const x1 = Math.min(vw, (fx + fw + m - offX) / sc), y1 = Math.min(vh, (fy + fh + m - offY) / sc);
+    const w = x1 - x0, h = y1 - y0, k = Math.min(1, 2400 / Math.max(w, h));
+    const c = document.createElement("canvas"); c.width = Math.round(w * k); c.height = Math.round(h * k);
+    c.getContext("2d").drawImage(v, x0, y0, w, h, 0, 0, c.width, c.height);
+    fl.style.opacity = ".7"; setTimeout(() => fl.style.opacity = "0", 90);
+    if (navigator.vibrate) navigator.vibrate(30);
+    c.toBlob(b => {
+      if (!b) return;
+      shots++; ui();
+      enqueue(no, [new File([b], "frame.jpg", {type: "image/jpeg"})], true);
+    }, "image/jpeg", 0.92);
+  };
+}
+
 /* ---------- document sheet ---------- */
 let pending = [];
 const DELETING = new Set();
@@ -763,8 +852,9 @@ function drawDoc(no) {
     ${d.pair ? `<div class="muted">${waiting ? "عکس رو ثبت شد؛ حالا عکس پشت را بگیرید." : "اول عکس رو، بعد عکس پشت را بگیرید؛ خودکار کنار هم یک عکس می‌شوند."}</div>` : ""}
     ${d.kind !== "req" ? `<div class="muted">${kindNote(d)}.${d.kind === "sys" ? ` اگر خودتان روی کامپیوتر اضافه می‌کنید، نام فایل را با شماره‌ی <b>${pad(baseOf(d))}</b> شروع کنید تا در ترتیب بنشیند:</div><div class="card" dir="rtl" style="margin-top:6px;word-break:break-all"><bdi>${esc(futureName(d))}</bdi>` : ""}</div>` : ""}
     ${tiles ? `<div class="grid">${tiles}</div>` : `<div class="empty">هنوز تصویری برای این مدرک ثبت نشده.</div>`}
-    <div class="row" style="gap:8px">
-      <button class="btn primary" style="flex:1" id="cam">دوربین</button>
+    ${canFrame(d) ? `<button class="btn primary block" id="fcambtn">دوربین با کادر</button>` : ""}
+    <div class="row" style="gap:8px${canFrame(d) ? ";margin-top:8px" : ""}">
+      <button class="btn${canFrame(d) ? "" : " primary"}" style="flex:1" id="cam">${canFrame(d) ? "دوربین گوشی" : "دوربین"}</button>
       <button class="btn" style="flex:1" id="gal">گالری یا فایل</button>
     </div>
     <label class="opt"><input type="checkbox" id="cropopt" ${lsGet("cropAfter") === "1" ? "checked" : ""}>برش و چرخش بعد از هر عکس</label>
@@ -776,6 +866,7 @@ function drawDoc(no) {
   $("#close").onclick = leave;
   $("#bg").onclick = e => { if (e.target.id === "bg") leave(); };
   $("#cropopt").onchange = e => lsSet("cropAfter", e.target.checked ? "1" : "0");
+  const fb = $("#fcambtn"); if (fb) fb.onclick = () => framedCamera(no);
   $("#cam").onclick = () => $("#in_cam").click();
   $("#gal").onclick = () => $("#in_gal").click();
   for (const id of ["in_cam", "in_gal"]) $("#" + id).onchange = e => { enqueue(no, [...e.target.files]); e.target.value = ""; };
@@ -804,9 +895,9 @@ async function mergePair(frontBlob, backBlob) { // front on the right, back on t
   g.drawImage(b, gap, gap, wb, H);
   return new Promise((res, rej) => c.toBlob(x => x ? res(x) : rej(new Error("x")), "image/jpeg", 0.88));
 }
-function enqueue(no, files) {
+function enqueue(no, files, framed) {
   for (const f of files) {
-    const p = {id: uid++, no, caseId: CASE.id, state: "wait", file: f, blob: null, ext: "jpg"};
+    const p = {id: uid++, no, caseId: CASE.id, state: "wait", file: f, blob: framed ? f : null, ext: "jpg"};
     pending.push(p);
     chain = chain.then(() => save(p));
   }
