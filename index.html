@@ -119,6 +119,7 @@ main{max-width:720px;margin:0 auto;padding:14px 14px 90px}
 .opt input{width:22px;height:22px}
 .status.st-expert{background:#E7EEF6;color:#3C5A7A}
 .status.st-permit{background:var(--partial-bg);color:var(--partial)}
+.status.st-due{background:#FDECEA;color:#B3261E}
 .status.st-paid{background:var(--ok-bg);color:var(--ok)}
 .stline{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .stdays{margin-top:6px;font-weight:700;font-size:13px}
@@ -234,10 +235,27 @@ const vis = (d, c) => d.vi <= nVict(c);
 const baseOf = d => d.fin ? 20 + 10 * (nVict(CASE) - 1) + (d.no - 20) : d.base;
 /* kind: req = must be collected; opt = only in some cases (green sheet); sys = taken from the insurance system on the computer later */
 
+/* compact header of the case page: code | date, status | days, progress, one summary line */
+function caseHead(c, s) {
+  const st = stOf(c), sr = srOf(c), d = daysIn(c), old = d >= 7 && st !== "paid";
+  const dtxt = st === "paid" ? (d === 0 ? "امروز" : fa(d) + " روز پیش") : (d === 0 ? "امروز" : fa(d) + " روز");
+  const cars = isBody(c) ? (c.car_victim ? "خودرو: " + esc(c.car_victim) : "")
+    : [c.car_culprit && "مقصر " + esc(c.car_culprit), c.car_victim && "زیان‌دیده " + esc(c.car_victim)].filter(Boolean).join("، ");
+  const more = (c.vx || []).length ? "زیان‌دیدگان دیگر: " + c.vx.map((x, i) => esc(x.name || ("زیان‌دیده‌ی " + VNUM[i + 2])) + (x.car ? " (" + esc(x.car) + ")" : "")).join("، ") : "";
+  const rem = s.total - s.done;
+  const sum = rem ? `${fa(s.done)} از ${fa(s.total)} مدرک کامل، ${fa(rem)} مانده${s.partial ? " (" + fa(s.partial) + " ناقص)" : ""}` : `همه‌ی ${fa(s.total)} مدرک ضروری کامل`;
+  return {
+    top: `<div class="row" style="justify-content:space-between;gap:8px"><span class="muted">کد <bdi><b>${esc(c.code || "")}</b></bdi></span><span class="muted">${esc(c.date_fa)}</span></div>
+      <div class="row" style="justify-content:space-between;gap:8px"><div class="stline" style="margin:0"><span class="status st-${st}">${ST_MAIN[st]}</span>${sr ? `<span class="status later">${ST_REASON[sr]}</span>` : ""}</div><span class="stdays${old ? " old" : ""}" style="margin:0">${esc(dtxt)}</span></div>
+      ${[cars, more, c.number ? "شماره پرونده " + esc(c.number) : "", c.notes ? "یادداشت: " + esc(c.notes) : ""].filter(Boolean).map(t => `<div class="muted note" style="margin:0">${t}</div>`).join("")}`,
+    sum
+  };
+}
+
 /* ---------- case status ---------- */
-const ST_MAIN = {expert:"کارشناسی", permit:"درخواست مجوز", paid:"پرداخت‌شده"};
+const ST_MAIN = {expert:"کارشناسی", permit:"درخواست مجوز", due:"بدهی سررسید", paid:"پرداخت‌شده"};
 const ST_REASON = {reg:"در حال ثبت", inv:"در انتظار فاکتور", miss:"نقص مدارک"};
-const ST_PHR = {reg:"در حال ثبت", inv:"در انتظار فاکتور", miss:"در وضعیت نقص مدارک", permit:"در مرحله‌ی درخواست مجوز"};
+const ST_PHR = {reg:"در حال ثبت", inv:"در انتظار فاکتور", miss:"در وضعیت نقص مدارک", permit:"در مرحله‌ی درخواست مجوز", due:"در وضعیت بدهی سررسید"};
 const stOf = c => c.st || "expert";
 const srOf = c => stOf(c) === "expert" ? (c.sr || "reg") : "";
 const daysIn = c => Math.max(0, Math.floor((Date.now() - (c.since || c.created || Date.now())) / 864e5));
@@ -256,7 +274,7 @@ function openStatus(c, done) {
   openLayer(`<div class="sheet-bg" id="bg"><div class="sheet stack" role="dialog" aria-label="وضعیت پرونده">
     <b style="font-size:15.5px">وضعیت پرونده</b><div class="muted">${esc(caseTitle(c))}</div>
     ${opt("expert", "reg", "کارشناسی: در حال ثبت")}${opt("expert", "inv", "کارشناسی: در انتظار فاکتور")}${opt("expert", "miss", "کارشناسی: نقص مدارک")}
-    ${opt("permit", "", "درخواست مجوز")}${opt("paid", "", "پرداخت‌شده (می‌رود به بایگانی)")}
+    ${opt("permit", "", "درخواست مجوز")}${opt("due", "", "بدهی سررسید")}${opt("paid", "", "پرداخت‌شده (می‌رود به بایگانی)")}
     <label class="field"><span>یادداشت کوتاه (اختیاری)</span><input id="st_note" maxlength="120" placeholder="مثلاً منتظر فاکتور تعمیرگاه" value="${esc(c.notes || "")}"></label>
     <button class="btn block" id="st_savenote">فقط ذخیره‌ی یادداشت</button>
     <button class="btn block" id="st_x">بستن</button></div></div>`);
@@ -485,7 +503,7 @@ window.addEventListener("hashchange", route);
 window.addEventListener("unhandledrejection", e => { const r = e.reason; toast("خطا: " + ((r && r.message) || r)); });
 
 /* ---------- home ---------- */
-const FILT = [["all", "همه"], ["reg", "در حال ثبت"], ["inv", "در انتظار فاکتور"], ["miss", "نقص مدارک"], ["permit", "درخواست مجوز"]];
+const FILT = [["all", "همه"], ["reg", "در حال ثبت"], ["inv", "در انتظار فاکتور"], ["miss", "نقص مدارک"], ["permit", "درخواست مجوز"], ["due", "بدهی سررسید"]];
 const stKey = c => srOf(c) || stOf(c);
 async function renderHome() {
   setBar("بایگانی مدارک خسارت");
@@ -580,17 +598,15 @@ function drawCase() {
   const c = CASE, m = countsFrom(FILES), s = sumOf(FILES, c);
   setBar(caseTitle(c), "#/");
   const strip = DOCS.filter(d => vis(d, c)).map(d => { const st = docStatus(d, (m[d.no] || []).length); return `<i class="${st === "missing" ? (d.kind === "req" ? "" : "later") : st}" title="${esc(d.title)}"></i>`; }).join("");
+  const hd = caseHead(c, s);
   const direct = DIR_OK() && !!lsGet("baseName"); // folder already chosen once: the main button saves straight to it
   let html = `<div class="card stack">
-      ${metaLines(c)}
-      <div>${statusBlock(c)}</div>
+      ${hd.top}
       <div><div class="strip" aria-hidden="true">${strip}</div>
-      <b>${fa(s.done)} مدرک ضروری کامل از ${fa(s.total)}</b>
-      <div class="muted">${s.total - s.done - s.partial ? fa(s.total - s.done - s.partial) + " مدرک ضروری دریافت نشده" : "همه‌ی مدارک ضروری دریافت شده"}${s.partial ? "، " + fa(s.partial) + " مدرک ناقص" : ""}</div>
-      <div class="muted">مدارک «از سامانه» و «اختیاری» در درصد تکمیل حساب نمی‌شوند.</div></div>
-      ${direct ? `<button class="btn primary block" id="zip">ذخیره در حافظه‌ی گوشی (حتی با پرونده‌ی ناقص)</button>
-      <button class="btn block" id="zip2">ذخیره به روش‌های دیگر (ZIP و …)</button>` : `<button class="btn primary block" id="zip">ذخیره‌ی پرونده (حتی با پرونده‌ی ناقص)</button>`}
-      <div class="row wrap"><button class="btn small" id="stbtn">وضعیت</button><button class="btn small" id="edit">ویرایش مشخصات</button>${stOf(c) === "paid" ? "" : `<button class="btn small danger" id="del">حذف پرونده</button>`}</div></div>`;
+      <div style="margin-top:6px;font-weight:700;font-size:13.5px">${hd.sum}</div></div>
+      ${direct ? `<button class="btn primary block" id="zip">ذخیره در حافظه‌ی گوشی</button>
+      <button class="btn block" id="zip2">ذخیره به روش‌های دیگر (ZIP و …)</button>` : `<button class="btn primary block" id="zip">ذخیره‌ی پرونده</button>`}
+      <div class="row" style="gap:8px"><button class="btn small" style="flex:1" id="stbtn">وضعیت</button><button class="btn small" style="flex:1" id="edit">ویرایش</button>${stOf(c) === "paid" ? "" : `<button class="btn small danger" style="flex:1" id="del">حذف</button>`}</div></div>`;
   const IDG = {};
   sheetGroups(c).forEach(g => { g.first = g.nos.slice().sort((a, b) => DOC(a).ord - DOC(b).ord)[0]; g.nos.forEach(no => IDG[no] = g); });
   DISPNO = {};
@@ -1085,13 +1101,15 @@ async function composeSheet(g, pick) {
   const defA = [3.1, 3.1, 1.58], wf = [1, 1, 0.8], CW = W - 2 * M;
   const asp = bmps.map((bm, i) => bm ? bm.width / bm.height : defA[i]);
   let hs = asp.map((a, i) => CW * wf[i] / a);
-  const availH = H - headH - M, minGap = 18, tot = hs.reduce((p, q) => p + q, 0);
-  const k = tot + 2 * minGap > availH ? (availH - 2 * minGap) / tot : 1;
+  const capH = 40, availH = H - headH - M, minGap = 18, tot = hs.reduce((p, q) => p + q, 0);
+  const k = tot + 3 * capH + 2 * minGap > availH ? (availH - 3 * capH - 2 * minGap) / tot : 1;
   hs = hs.map(h => h * k);
-  const used = hs.reduce((p, q) => p + q, 0), gap = Math.min(70, (availH - used) / 2);
+  const used = hs.reduce((p, q) => p + q, 0) + 3 * capH, gap = Math.min(60, (availH - used) / 2);
   let y = headH + (availH - (used + 2 * gap)) / 2;
   for (let i = 0; i < 3; i++) {
     const w = hs[i] * asp[i], px = (W - w) / 2;
+    x.textAlign = "right"; x.fillStyle = "#5A6A7A"; x.font = "bold 28px " + FONT; x.fillText(SLOT_CAP[i], px + w, y + capH / 2);
+    y += capH;
     if (bmps[i]) { x.drawImage(bmps[i], px, y, w, hs[i]); if (bmps[i].close) bmps[i].close(); }
     else { x.strokeStyle = "#D3DAE1"; x.lineWidth = 3; x.setLineDash([16, 12]); x.strokeRect(px, y, w, hs[i]); x.setLineDash([]); }
     y += hs[i] + gap;
