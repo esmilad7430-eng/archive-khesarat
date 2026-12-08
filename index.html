@@ -139,6 +139,8 @@ main{max-width:720px;margin:0 auto;padding:14px 14px 90px}
 #fcam .shut{width:76px;height:76px;border-radius:50%;border:5px solid #fff;background:rgba(255,255,255,.25);padding:0}
 #fcam .shut:active{background:rgba(255,255,255,.6)}
 #fcam .fbtn{min-width:88px;min-height:48px;border-radius:12px;background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.45);font:inherit;font-weight:700}
+#fcam .fopt{display:flex;gap:8px;justify-content:center;margin-top:8px}
+#fcam .fchip{min-height:34px;padding:0 12px;border-radius:99px;background:rgba(0,0,0,.45);color:#fff;border:1px solid rgba(255,255,255,.5);font:inherit;font-size:12.5px}
 #fcam .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
 .miss{margin:0;padding-inline-start:20px;font-size:12px;color:var(--muted)}
 </style>
@@ -778,18 +780,35 @@ function camHelp(no, e) {
     <button class="btn block" id="ch_back">بازگشت</button></div></div>`);
   $("#ch_back").onclick = () => drawDoc(no);
 }
+/* gentle automatic white balance + contrast so warm indoor light does not turn documents yellow */
+function autoColor(c) {
+  const g = c.getContext("2d"), w = c.width, h = c.height, img = g.getImageData(0, 0, w, h), d = img.data, step = 4 * 37;
+  let r = 0, gg = 0, b = 0, n = 0; const hist = new Uint32Array(256);
+  for (let i = 0; i < d.length; i += step) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; n++; hist[(d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) | 0]++; }
+  r /= n; gg /= n; b /= n;
+  const m = (r + gg + b) / 3, gain = v => 1 + (Math.max(0.85, Math.min(1.18, m / v)) - 1) * 0.7;
+  const kr = gain(r), kg = gain(gg), kb = gain(b);
+  let acc = 0, lo = 0, hi = 255;
+  for (let i = 0; i < 256; i++) { acc += hist[i]; if (acc >= n * 0.005) { lo = i; break; } }
+  acc = 0; for (let i = 255; i >= 0; i--) { acc += hist[i]; if (acc >= n * 0.005) { hi = i; break; } }
+  const lo2 = Math.min(lo, 40), sc = Math.min(1.25, 255 / Math.max(120, hi - lo2));
+  const lut = k => { const t = new Uint8ClampedArray(256); for (let i = 0; i < 256; i++) t[i] = (i * k - lo2) * sc; return t; };
+  const lr = lut(kr), lg = lut(kg), lb = lut(kb);
+  for (let i = 0; i < d.length; i += 4) { d[i] = lr[d[i]]; d[i + 1] = lg[d[i + 1]]; d[i + 2] = lb[d[i + 2]]; }
+  g.putImageData(img, 0, 0);
+}
 async function framedCamera(no) {
   const d = DOC(no);
   if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return camHelp(no, {name: "Unsupported"});
   let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: "environment"}, width: {ideal: 3840}, height: {ideal: 2160}}, audio: false}); }
+  try { stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: "environment"}, width: {ideal: 4032}, height: {ideal: 3024}}, audio: false}); }
   catch (e) { return camHelp(no, e); }
-  try { await stream.getVideoTracks()[0].applyConstraints({advanced: [{focusMode: "continuous"}]}); } catch (e) {}
+  try { await stream.getVideoTracks()[0].applyConstraints({advanced: [{focusMode: "continuous"}, {whiteBalanceMode: "continuous"}, {exposureMode: "continuous"}]}); } catch (e) {}
   const card = isCardDoc(d), L = card ? 1.586 : 1.414, waitingBack = filesOf(no).some(f => f.half);
-  let land = card || /برگ سبز/.test(d.title), shots = 0, geo = null;
+  let land = card || /برگ سبز/.test(d.title), shots = 0, geo = null, multi = lsGet("camMulti") === "1", fix = lsGet("camFix") !== "0";
   const ov = document.createElement("div"); ov.id = "fcam";
   ov.innerHTML = `<video playsinline muted autoplay></video><div class="fframe"></div><div class="flash"></div>
-    <div class="ftop"><b></b><span></span></div>
+    <div class="ftop"><b></b><span></span><div class="fopt"><button class="fchip" id="f_multi"></button><button class="fchip" id="f_fix"></button></div></div>
     <div class="fbot"><button class="fbtn" id="f_done">تمام</button><button class="shut" id="f_shot" aria-label="گرفتن عکس"></button><button class="fbtn" id="f_rot">چرخش کادر</button></div>`;
   document.body.appendChild(ov);
   const v = ov.querySelector("video"), fr = ov.querySelector(".fframe"), fl = ov.querySelector(".flash"), tb = ov.querySelector(".ftop b"), ts = ov.querySelector(".ftop span");
@@ -797,10 +816,12 @@ async function framedCamera(no) {
   const ui = () => {
     const side = d.pair ? ((shots % 2 === 0) !== waitingBack ? "عکس رو" : "عکس پشت") : "";
     tb.textContent = d.title + (side ? " — " + side : "");
-    ts.textContent = shots ? fa(shots) + " عکس گرفته شد · وقتی تمام شد «تمام» را بزنید" : "مدرک را کامل داخل کادر بگذارید و دکمه‌ی گرد را بزنید";
+    ts.textContent = d.pair ? "مدرک را داخل کادر بگذارید و دکمه‌ی گرد را بزنید" : (multi ? (shots ? fa(shots) + " عکس گرفته شد · پایان با «تمام»" : "مدرک را داخل کادر بگذارید و دکمه‌ی گرد را بزنید") : "مدرک را داخل کادر بگذارید و دکمه‌ی گرد را بزنید");
+    ov.querySelector("#f_multi").textContent = "پشت‌سرهم: " + (multi ? "روشن" : "خاموش");
+    ov.querySelector("#f_fix").textContent = "اصلاح رنگ: " + (fix ? "روشن" : "خاموش");
   };
   const layout = () => {
-    const cw = ov.clientWidth, ch = ov.clientHeight, top = 84, bot = 150, aw = cw * 0.94, ah = ch - top - bot, a = land ? L : 1 / L;
+    const cw = ov.clientWidth, ch = ov.clientHeight, top = 128, bot = 150, aw = cw * 0.94, ah = ch - top - bot, a = land ? L : 1 / L;
     const fw = Math.min(aw, ah * a), fh = fw / a, fx = (cw - fw) / 2, fy = top + (ah - fh) / 2;
     Object.assign(fr.style, {left: fx + "px", top: fy + "px", width: fw + "px", height: fh + "px"});
     geo = {cw, ch, fx, fy, fw, fh};
@@ -810,21 +831,26 @@ async function framedCamera(no) {
   layout(); ui();
   ov.querySelector("#f_done").onclick = close;
   ov.querySelector("#f_rot").onclick = () => { land = !land; layout(); };
+  ov.querySelector("#f_multi").onclick = () => { multi = !multi; lsSet("camMulti", multi ? "1" : "0"); ui(); };
+  ov.querySelector("#f_fix").onclick = () => { fix = !fix; lsSet("camFix", fix ? "1" : "0"); ui(); };
   ov.querySelector("#f_shot").onclick = () => {
     const vw = v.videoWidth, vh = v.videoHeight; if (!vw || !vh) return;
     const {cw, ch, fx, fy, fw, fh} = geo, sc = Math.max(cw / vw, ch / vh), offX = (cw - vw * sc) / 2, offY = (ch - vh * sc) / 2, m = fw * 0.02;
     const x0 = Math.max(0, (fx - m - offX) / sc), y0 = Math.max(0, (fy - m - offY) / sc);
     const x1 = Math.min(vw, (fx + fw + m - offX) / sc), y1 = Math.min(vh, (fy + fh + m - offY) / sc);
-    const w = x1 - x0, h = y1 - y0, k = Math.min(1, 2400 / Math.max(w, h));
+    const w = x1 - x0, h = y1 - y0, k = Math.min(1, 3200 / Math.max(w, h));
     const c = document.createElement("canvas"); c.width = Math.round(w * k); c.height = Math.round(h * k);
     c.getContext("2d").drawImage(v, x0, y0, w, h, 0, 0, c.width, c.height);
+    if (fix) { try { autoColor(c); } catch (e) {} }
+    const wasFront = d.pair && ((shots % 2 === 0) !== waitingBack);
     fl.style.opacity = ".7"; setTimeout(() => fl.style.opacity = "0", 90);
     if (navigator.vibrate) navigator.vibrate(30);
     c.toBlob(b => {
       if (!b) return;
       shots++; ui();
       enqueue(no, [new File([b], "frame.jpg", {type: "image/jpeg"})], true);
-    }, "image/jpeg", 0.92);
+      if (!multi && !wasFront) close(); // one step: the shot is saved and the camera closes (after the front of a two-sided document it stays open for the back)
+    }, "image/jpeg", 0.93);
   };
 }
 
@@ -886,7 +912,7 @@ async function toJpeg(file) {
 }
 async function mergePair(frontBlob, backBlob) { // front on the right, back on the left (right-to-left reading)
   const a = await blobToCanvas(frontBlob), b = await blobToCanvas(backBlob);
-  const H = Math.min(a.height, b.height), gap = Math.round(H * 0.04);
+  const H = Math.min(a.height, b.height), gap = Math.round(H * 0.015);
   const wa = Math.round(a.width * H / a.height), wb = Math.round(b.width * H / b.height);
   const W = wa + wb + 3 * gap, HH = H + 2 * gap, s = Math.min(1, 3200 / W);
   const c = document.createElement("canvas"); c.width = Math.round(W * s); c.height = Math.round(HH * s);
@@ -1045,31 +1071,32 @@ function sheetGroups(c) {
 }
 const SLOT_CAP = ["گواهینامه", "کارت خودرو", "کارت ملی"];
 async function composeSheet(g, pick) {
-  const W = 1654, H = 2339, M = 70, headH = 210, FONT = '"Vazirmatn", Tahoma, "Segoe UI", sans-serif';
+  const W = 1654, H = 2339, M = 36, headH = 118, FONT = '"Vazirmatn", Tahoma, "Segoe UI", sans-serif';
   const c = document.createElement("canvas"); c.width = W; c.height = H;
   const x = c.getContext("2d");
   x.fillStyle = "#fff"; x.fillRect(0, 0, W, H);
-  x.direction = "rtl"; x.textAlign = "right"; x.textBaseline = "middle";
-  x.fillStyle = "#12202F"; x.font = "bold 62px " + FONT;
-  x.fillText(g.label + (g.name ? " : " + g.name : ""), W - M, 90);
-  if (g.car) { x.fillStyle = "#5A6A7A"; x.font = "40px " + FONT; x.fillText("خودرو: " + g.car, W - M, 160); }
-  x.fillStyle = "#173F63"; x.fillRect(M, headH - 14, W - 2 * M, 4);
-  const slotH = (H - headH - M) / 3;
+  x.direction = "rtl"; x.textBaseline = "middle";
+  x.textAlign = "right"; x.fillStyle = "#12202F"; x.font = "bold 50px " + FONT;
+  x.fillText(g.label + (g.name ? " : " + g.name : ""), W - M, 52);
+  if (g.car) { x.textAlign = "left"; x.fillStyle = "#5A6A7A"; x.font = "38px " + FONT; x.fillText("خودرو: " + g.car, M, 52); }
+  x.fillStyle = "#C5CED7"; x.fillRect(M, headH - 12, W - 2 * M, 2);
+  const bmps = [];
+  for (let i = 0; i < 3; i++) { const rec = pick[g.nos[i]]; bmps.push(rec ? await createImageBitmap(rec.blob) : null); }
+  const defA = [3.1, 3.1, 1.58], wf = [1, 1, 0.8], CW = W - 2 * M;
+  const asp = bmps.map((bm, i) => bm ? bm.width / bm.height : defA[i]);
+  let hs = asp.map((a, i) => CW * wf[i] / a);
+  const availH = H - headH - M, minGap = 18, tot = hs.reduce((p, q) => p + q, 0);
+  const k = tot + 2 * minGap > availH ? (availH - 2 * minGap) / tot : 1;
+  hs = hs.map(h => h * k);
+  const used = hs.reduce((p, q) => p + q, 0), gap = Math.min(70, (availH - used) / 2);
+  let y = headH + (availH - (used + 2 * gap)) / 2;
   for (let i = 0; i < 3; i++) {
-    const top = headH + i * slotH, bx = M, by = top + 62, bw = W - 2 * M, bh = slotH - 62 - 28;
-    x.fillStyle = "#5A6A7A"; x.font = "bold 34px " + FONT; x.textAlign = "right"; x.fillText(SLOT_CAP[i], W - M, top + 30);
-    const rec = pick[g.nos[i]];
-    if (rec) {
-      const bmp = await createImageBitmap(rec.blob);
-      const k = Math.min(bw / bmp.width, bh / bmp.height), w = bmp.width * k, h = bmp.height * k, px = bx + (bw - w) / 2, py = by + (bh - h) / 2;
-      x.drawImage(bmp, px, py, w, h);
-      x.strokeStyle = "#D3DAE1"; x.lineWidth = 2; x.setLineDash([]); x.strokeRect(px, py, w, h);
-      if (bmp.close) bmp.close();
-    } else {
-      x.strokeStyle = "#C5CED7"; x.lineWidth = 3; x.setLineDash([16, 12]); x.strokeRect(bx, by, bw, bh); x.setLineDash([]);
-    }
+    const w = hs[i] * asp[i], px = (W - w) / 2;
+    if (bmps[i]) { x.drawImage(bmps[i], px, y, w, hs[i]); if (bmps[i].close) bmps[i].close(); }
+    else { x.strokeStyle = "#D3DAE1"; x.lineWidth = 3; x.setLineDash([16, 12]); x.strokeRect(px, y, w, hs[i]); x.setLineDash([]); }
+    y += hs[i] + gap;
   }
-  const blob = await new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error("sheet")), "image/jpeg", 0.88));
+  const blob = await new Promise((res, rej) => c.toBlob(bb => bb ? res(bb) : rej(new Error("sheet")), "image/jpeg", 0.9));
   c.width = 0; c.height = 0;
   return blob;
 }
