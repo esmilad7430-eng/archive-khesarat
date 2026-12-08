@@ -99,6 +99,10 @@ main{max-width:720px;margin:0 auto;padding:14px 14px 90px}
 .toast{position:fixed;bottom:22px;inset-inline:16px;margin:auto;max-width:420px;background:var(--ink);color:#fff;padding:12px 16px;border-radius:12px;z-index:40;text-align:center}
 .spin{width:22px;height:22px;border:3px solid var(--line);border-top-color:var(--primary);border-radius:50%;animation:s .8s linear infinite}
 @keyframes s{to{transform:rotate(360deg)}}
+.homewrap{display:flex;flex-direction:column;min-height:calc(100dvh - 110px)}
+.homewrap .info{margin-top:auto}
+.homewrap>div:not(.info):not(.chips):not(.card){margin-bottom:12px}
+.gl{display:flex;gap:6px;margin-top:6px;line-height:1.7}
 .info{background:#E7F0F8;border:1px solid #BCD3E7;border-radius:var(--radius);padding:12px 14px;margin-top:12px;font-size:12px}
 .crop{position:fixed;inset:0;z-index:50;background:#0b121a;display:flex;flex-direction:column;color:#fff}
 .crop .top{padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top));font-weight:700}
@@ -235,6 +239,8 @@ const vis = (d, c) => d.vi <= nVict(c);
 const baseOf = d => d.fin ? 20 + 10 * (nVict(CASE) - 1) + (d.no - 20) : d.base;
 /* kind: req = must be collected; opt = only in some cases (green sheet); sys = taken from the insurance system on the computer later */
 
+const paidDate = c => stOf(c) !== "paid" ? "" : (c.paidAt || jalaliStr(new Date(c.since || c.created || Date.now())));
+const fmtMB = b => fa(b >= 10485760 ? Math.round(b / 1048576) : +(b / 1048576).toFixed(1));
 /* compact header of the case page: code | date, status | days, progress, one summary line */
 function caseHead(c, s) {
   const st = stOf(c), sr = srOf(c), d = daysIn(c), old = d >= 7 && st !== "paid";
@@ -247,7 +253,7 @@ function caseHead(c, s) {
   return {
     top: `<div class="row" style="justify-content:space-between;gap:8px"><span class="muted">کد <bdi><b>${esc(c.code || "")}</b></bdi></span><span class="muted">${esc(c.date_fa)}</span></div>
       <div class="row" style="justify-content:space-between;gap:8px"><div class="stline" style="margin:0"><span class="status st-${st}">${ST_MAIN[st]}</span>${sr ? `<span class="status later">${ST_REASON[sr]}</span>` : ""}</div><span class="stdays${old ? " old" : ""}" style="margin:0">${esc(dtxt)}</span></div>
-      ${[cars, more, c.number ? "شماره پرونده " + esc(c.number) : "", c.notes ? "یادداشت: " + esc(c.notes) : ""].filter(Boolean).map(t => `<div class="muted note" style="margin:0">${t}</div>`).join("")}`,
+      ${[cars, more, c.number ? "شماره پرونده " + esc(c.number) : "", st === "paid" ? "تاریخ پرداخت: " + esc(paidDate(c)) : "", c.freed ? "عکس‌ها از گوشی پاک شده‌اند" : "", c.notes ? "یادداشت: " + esc(c.notes) : ""].filter(Boolean).map(t => `<div class="muted note" style="margin:0">${t}</div>`).join("")}`,
     sum
   };
 }
@@ -262,11 +268,11 @@ const daysIn = c => Math.max(0, Math.floor((Date.now() - (c.since || c.created |
 function statusBlock(c) {
   const st = stOf(c), sr = srOf(c), d = daysIn(c);
   let txt;
-  if (st === "paid") txt = d === 0 ? "امروز پرداخت شد" : fa(d) + " روز پیش پرداخت شد";
+  if (st === "paid") txt = "تاریخ پرداخت: " + paidDate(c);
   else { const ph = ST_PHR[sr || st]; txt = d === 0 ? "امروز · " + ph : fa(d) + " روز " + ph; }
   const old = d >= 7 && st !== "paid";
   return `<div class="stline"><span class="status st-${st}">${ST_MAIN[st]}</span>${sr ? `<span class="status later">${ST_REASON[sr]}</span>` : ""}</div>
-    <div class="stdays${old ? " old" : ""}">${esc(txt)}</div>${c.notes ? `<div class="muted note">یادداشت: ${esc(c.notes)}</div>` : ""}`;
+    <div class="stdays${old ? " old" : ""}">${esc(txt)}</div>${c.notes ? `<div class="muted note">یادداشت: ${esc(c.notes)}</div>` : ""}${c.freed ? `<div class="muted">عکس‌ها از گوشی پاک شده‌اند</div>` : ""}`;
 }
 function openStatus(c, done) {
   const cur = stOf(c), curR = srOf(c);
@@ -280,8 +286,13 @@ function openStatus(c, done) {
     <button class="btn block" id="st_x">بستن</button></div></div>`);
   const finish = async (st, sr, msg) => {
     const note = $("#st_note").value.trim(), changed = st !== cur || sr !== curR;
-    if (st) { c.st = st; c.sr = sr; if (changed) c.since = Date.now(); }
-    c.notes = note; await putCase(c); closeLayer(); toast(msg); if (done) done();
+    if (st) {
+      c.st = st; c.sr = sr; if (changed) c.since = Date.now();
+      if (st === "paid") { if (changed || !c.paidAt) { c.paidAt = todayFa(); c.paidTs = Date.now(); } }
+      else { delete c.paidAt; delete c.paidTs; }
+    }
+    c.notes = note; await putCase(c); closeLayer(); toast(msg);
+    if (st === "paid" && changed && !c.freed) askFree(c, done); else if (done) done();
   };
   document.querySelectorAll("#layer [data-st]").forEach(b => b.onclick = () => finish(b.dataset.st, b.dataset.sr, b.dataset.st === "paid" ? "پرونده به بایگانی رفت" : "وضعیت ثبت شد"));
   $("#st_savenote").onclick = () => finish(null, null, "یادداشت ذخیره شد");
@@ -511,7 +522,11 @@ async function renderHome() {
   try { await cleanOrphans(); } catch (e) {}
   const cases = await allCases();
   const rows = [];
-  for (const c of cases) { const f = await caseFiles(c.id); rows.push({...c, ...sumOf(f, c), updated: Math.max(c.created, ...f.map(x => x.created || 0))}); }
+  for (const c of cases) {
+    if (c.freed) { const sn = c.snap || {}; rows.push({...c, done: sn.done || 0, partial: sn.partial || 0, total: sn.total || 0, bytes: 0, safe: false, updated: c.freedAt || c.created}); continue; }
+    const f = await caseFiles(c.id), live = f.filter(x => !x.removed);
+    rows.push({...c, ...sumOf(f, c), bytes: live.reduce((a, x) => a + (x.blob ? x.blob.size : 0), 0), safe: live.length > 0 && isSafeToDelete(c, f), updated: Math.max(c.created, ...f.map(x => x.created || 0))});
+  }
   rows.sort((a, b) => b.updated - a.updated);
   const arch = c => stOf(c) === "paid";
   const act = rows.filter(c => !arch(c));
@@ -521,18 +536,38 @@ async function renderHome() {
   if (!FILT.some(f => f[0] === filter)) filter = "all";
   const cnt = k => k === "all" ? mine.length : mine.filter(c => stKey(c) === k).length;
   const list = inArch || filter === "all" ? mine : mine.filter(c => stKey(c) === filter);
+  const cand = inArch ? mine.filter(c => !c.freed && c.bytes > 0) : [], safeC = cand.filter(c => c.safe);
+  const memPanel = !inArch ? "" : `<div class="card stack" style="margin-bottom:12px">
+    <div>حافظه‌ی عکس‌های بایگانی روی گوشی: <b>${fmtMB(cand.reduce((a, c) => a + c.bytes, 0))} مگابایت</b></div>
+    ${safeC.length ? `<button class="btn danger block" id="freeall">آزاد کردن حافظه‌ی ${fa(safeC.length)} پرونده‌ی ذخیره‌شده (${fmtMB(safeC.reduce((a, c) => a + c.bytes, 0))} مگابایت)</button>` : ""}
+    ${cand.length > safeC.length ? `<div class="muted">${fa(cand.length - safeC.length)} پرونده هنوز کامل در پوشه یا ZIP ذخیره نشده و پاک نمی‌شود.</div>` : ""}
+    ${cand.length ? "" : `<div class="muted">عکسی از پرونده‌های بایگانی روی گوشی نمانده است.</div>`}</div>`;
   const empty = inArch ? "بایگانی خالی است. پرونده‌ای که «پرداخت‌شده» شود اینجا می‌آید و حذف نمی‌شود."
     : (mine.length ? "پرونده‌ای با این وضعیت نیست." : "هنوز پرونده‌ی " + TYPE_DIR[homeType] + " ثبت نشده. با «تشکیل پرونده " + TYPE_DIR[homeType] + "» شروع کنید.");
-  $("#main").innerHTML = `
+  $("#main").innerHTML = `<div class="homewrap">
     <div class="chips" role="tablist" aria-label="نوع پرونده" style="margin-top:0">
       <button class="chip" role="tab" aria-pressed="${homeType === "third"}" data-t="third" style="flex:1">ثالث (${fa(nT)})</button>
       <button class="chip" role="tab" aria-pressed="${homeType === "body"}" data-t="body" style="flex:1">بدنه (${fa(nB)})</button>
       <button class="chip" role="tab" aria-pressed="${inArch}" data-t="archive" style="flex:1">بایگانی (${fa(nA)})</button>
     </div>
+    ${inArch ? memPanel : ""}
     ${inArch ? "" : `<a class="btn primary block" href="#/new/${homeType}">تشکیل پرونده ${TYPE_DIR[homeType]}</a>
     <div class="chips" role="group" aria-label="فیلتر وضعیت">${FILT.map(f => `<button class="chip" aria-pressed="${filter === f[0]}" data-f="${f[0]}">${f[1]} (${fa(cnt(f[0]))})</button>`).join("")}</div>`}
     <div style="margin-top:12px">${list.length ? list.map(caseCard).join("") : `<div class="empty">${empty}</div>`}</div>
-    <div class="info">پرونده‌ها و عکس‌ها داخل مرورگر همین گوشی ذخیره می‌شوند. برای انتقال به کامپیوتر از داخل هر پرونده «ساخت پوشه‌ی ZIP» را بزنید. تا وقتی مطمئن نشده‌اید فایل به کامپیوتر رسیده، داده‌های مرورگر را پاک نکنید. پرونده‌ی «پرداخت‌شده» به بایگانی می‌رود و حذف نمی‌شود.</div>`;
+    <div class="info"><b>راهنما</b>
+      <div class="gl"><span>۱.</span><span>پرونده‌ها و عکس‌ها فقط داخل مرورگر همین گوشی هستند.</span></div>
+      <div class="gl"><span>۲.</span><span>برای انتقال به کامپیوتر، داخل هر پرونده «ذخیره‌ی پرونده» را بزنید (در پوشه‌ی «خسارت» یا ZIP) و مطمئن شوید فایل‌ها به کامپیوتر رسیده‌اند.</span></div>
+      <div class="gl"><span>۳.</span><span>با انتخاب گزینه‌ی «پرداخت‌شده»، پرونده به بایگانی می‌رود و عکس‌ها (با تأیید شما) از حافظه‌ی نرم‌افزار پاک می‌شوند. این کار فقط بعد از انتقال عکس‌ها به کامپیوتر و پرداخت خسارت انجام شود، و فقط اطلاعات پرونده در بایگانی می‌ماند برای گزارش‌گیری.</span></div>
+    </div></div>`;
+  const fa_ = $("#freeall");
+  if (fa_) fa_.onclick = async () => {
+    const mb = fmtMB(safeC.reduce((a, c) => a + c.bytes, 0));
+    if (!confirm(`عکس‌های ${fa(safeC.length)} پرونده (حدود ${mb} مگابایت) از گوشی پاک شوند؟ فقط اطلاعات و لیست مدارک می‌ماند و عکس‌ها قابل بازگشت نیستند.`)) return;
+    fa_.disabled = true; fa_.textContent = "در حال پاک کردن…";
+    try { const r = await freeAllSafe(); toast(`${fa(r.n)} پرونده، حدود ${fmtMB(r.bytes)} مگابایت آزاد شد`); }
+    catch (e) { toast("پاک‌کردن انجام نشد"); }
+    renderHome();
+  };
   document.querySelectorAll("[data-f]").forEach(b => b.onclick = () => { filter = b.dataset.f; renderHome(); });
   document.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { homeType = b.dataset.t; lsSet("homeType", homeType); renderHome(); });
   document.querySelectorAll(".case").forEach(b => b.onclick = () => { location.hash = "#/case/" + encodeURIComponent(b.dataset.id); });
@@ -595,6 +630,7 @@ async function renderCase(id) {
 }
 const filesOf = no => FILES.filter(f => f.no === no && !f.removed).sort((a, b) => a.k - b.k);
 function drawCase() {
+  if (CASE.freed) return drawFreed();
   const c = CASE, m = countsFrom(FILES), s = sumOf(FILES, c);
   setBar(caseTitle(c), "#/");
   const strip = DOCS.filter(d => vis(d, c)).map(d => { const st = docStatus(d, (m[d.no] || []).length); return `<i class="${st === "missing" ? (d.kind === "req" ? "" : "later") : st}" title="${esc(d.title)}"></i>`; }).join("");
@@ -1374,13 +1410,13 @@ async function exportExcel() {
   let blob;
   try {
     const cases = (await allCases()).sort((a, b) => b.created - a.created);
-    const head = ["کد", "نوع", "مقصر", "زیان‌دیدگان", "خودروها", "تاریخ مراجعه", "وضعیت", "دلیل", "مدارک کامل", "کل مدارک ضروری", "روز در این وضعیت", "شماره پرونده", "یادداشت"];
+    const head = ["کد", "نوع", "مقصر", "زیان‌دیدگان", "خودروها", "تاریخ مراجعه", "وضعیت", "دلیل", "مدارک کامل", "کل مدارک ضروری", "روز در این وضعیت", "تاریخ پرداخت", "عکس‌ها", "شماره پرونده", "یادداشت"];
     const rows = [head];
     for (const c of cases) {
-      const sm = sumOf(await caseFiles(c.id), c), body = isBody(c);
+      const sm = c.freed ? (c.snap || {done: 0, total: 0}) : sumOf(await caseFiles(c.id), c), body = isBody(c);
       const cars = body ? [c.car_victim] : [c.car_culprit && "مقصر: " + c.car_culprit, c.car_victim && "زیان‌دیده: " + c.car_victim].concat((c.vx || []).map((x, i) => x.car && "زیان‌دیده‌ی " + VNUM[i + 2] + ": " + x.car));
       rows.push([c.code || "", TYPE_DIR[typeOf(c)], body ? "" : c.culprit, [c.victim].concat((c.vx || []).map(x => x.name).filter(Boolean)).join("، "),
-        cars.filter(Boolean).join(" | "), c.date_fa || "", ST_MAIN[stOf(c)], srOf(c) ? ST_REASON[srOf(c)] : "", sm.done, sm.total, daysIn(c), c.number || "", c.notes || ""]);
+        cars.filter(Boolean).join(" | "), c.date_fa || "", ST_MAIN[stOf(c)], srOf(c) ? ST_REASON[srOf(c)] : "", sm.done, sm.total, daysIn(c), paidDate(c), c.freed ? "پاک شده" : "موجود", c.number || "", c.notes || ""]);
     }
     const col = i => String.fromCharCode(65 + i);
     const sheetData = rows.map((r, ri) => `<row r="${ri + 1}">${r.map((v, ci) => {
@@ -1389,7 +1425,7 @@ async function exportExcel() {
       if (v === "" || v == null) return "";
       return `<c r="${ref}" t="inlineStr"${ri === 0 ? ' s="1"' : ""}><is><t xml:space="preserve">${xmlEsc(v)}</t></is></c>`;
     }).join("")}</row>`).join("");
-    const widths = [14, 8, 16, 22, 28, 13, 14, 16, 11, 14, 14, 13, 30];
+    const widths = [14, 8, 16, 22, 28, 13, 14, 16, 11, 14, 14, 13, 11, 13, 30];
     const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', NS = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"', RNS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
     const parts = {
       "[Content_Types].xml": `${X}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`,
@@ -1412,6 +1448,79 @@ async function exportExcel() {
     <button class="btn block" id="xx">بستن</button></div></div>`);
   $("#xx").onclick = () => { closeLayer(); setTimeout(() => URL.revokeObjectURL(u), 60000); };
   const sh = $("#xsh"); if (sh) sh.onclick = () => navigator.share({files: [new File([blob], fn, {type: blob.type})], title: fn}).catch(() => {});
+}
+
+/* ---------- free phone memory: keep the case data + document list, drop the photos (only when everything is saved elsewhere) ---------- */
+async function removeCaseFiles(id) {
+  const tx = await dbTx("files", "readwrite");
+  await new Promise((res, rej) => {
+    const fs = tx.objectStore("files"), cur = fs.index("byCase").openKeyCursor(IDBKeyRange.only(id));
+    cur.onsuccess = () => { const c = cur.result; if (c) { fs.delete(c.primaryKey); c.continue(); } };
+    tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error);
+  });
+}
+async function freeCasePhotos(c, files) {
+  const live = files.filter(f => !f.removed), bytes = live.reduce((a, f) => a + (f.blob ? f.blob.size : 0), 0);
+  const m = countsFrom(files), sm = sumOf(files, c);
+  c.snap = {done: sm.done, partial: sm.partial, total: sm.total,
+    docs: docsOf(c).filter(d => vis(d, c)).map(d => [d.title, d.kind, docStatus(d, (m[d.no] || []).length), d.group, d.vi])};
+  c.freed = true; c.freedAt = Date.now(); c.freedBytes = bytes;
+  await putCase(c);          // the summary is saved first, so nothing is lost if the next step is interrupted
+  await removeCaseFiles(c.id);
+  return bytes;
+}
+async function askFree(c, done) {
+  await chain;
+  const files = await caseFiles(c.id), live = files.filter(f => !f.removed);
+  if (!live.length) { if (done) done(); return; }
+  const bytes = live.reduce((a, f) => a + (f.blob ? f.blob.size : 0), 0), mb = fmtMB(bytes), safe = isSafeToDelete(c, files);
+  openLayer(safe ? `<div class="sheet-bg"><div class="sheet stack" role="dialog" aria-label="آزاد کردن حافظه">
+      <b style="font-size:15.5px">پرونده به بایگانی رفت</b>
+      <div>عکس‌های این پرونده (حدود ${mb} مگابایت) قبلاً در پوشه یا ZIP ذخیره شده‌اند. از گوشی پاک شوند؟</div>
+      <div class="muted">فقط اطلاعات پرونده، تاریخ پرداخت و لیست مدارک می‌ماند. عکس‌ها بعد از پاک‌شدن قابل بازگشت نیستند؛ مطمئن شوید روی سیستم شما هستند.</div>
+      <button class="btn danger block" id="fr_go">پاک شوند (حدود ${mb} مگابایت آزاد می‌شود)</button>
+      <button class="btn block" id="fr_no">فعلاً بماند</button></div></div>`
+    : `<div class="sheet-bg"><div class="sheet stack" role="dialog" aria-label="آزاد کردن حافظه">
+      <b style="font-size:15.5px">پرونده به بایگانی رفت</b>
+      <div class="warn">عکس‌های این پرونده هنوز کامل در پوشه یا ZIP ذخیره نشده‌اند (یا بعد از آخرین ذخیره عکس اضافه شده)، پس چیزی پاک نمی‌شود.</div>
+      <div class="muted">بعد از ذخیره‌ی پرونده، از تب «بایگانی» دکمه‌ی «آزاد کردن حافظه» را بزنید.</div>
+      <button class="btn block" id="fr_no">باشه</button></div></div>`);
+  $("#fr_no").onclick = () => { closeLayer(); if (done) done(); };
+  const go = $("#fr_go");
+  if (go) go.onclick = async () => {
+    go.disabled = true; go.textContent = "در حال پاک کردن…";
+    try { await freeCasePhotos(c, files); } catch (e) { closeLayer(); toast("پاک‌کردن انجام نشد"); if (done) done(); return; }
+    closeLayer(); toast(`حدود ${mb} مگابایت آزاد شد`); if (done) done();
+  };
+}
+async function freeAllSafe() {
+  await chain;
+  let n = 0, bytes = 0;
+  for (const c of (await allCases()).filter(x => stOf(x) === "paid" && !x.freed)) {
+    const files = await caseFiles(c.id);
+    if (!files.some(f => !f.removed) || !isSafeToDelete(c, files)) continue;
+    bytes += await freeCasePhotos(c, files); n++;
+  }
+  return {n, bytes};
+}
+function drawFreed() {
+  const c = CASE, sn = c.snap || {done: 0, partial: 0, total: 0, docs: []};
+  setBar(caseTitle(c), "#/");
+  const hd = caseHead(c, sn);
+  let html = `<div class="card stack">${hd.top}
+    <div style="font-weight:700;font-size:13.5px">${hd.sum}</div>
+    <div class="info" style="margin:0">عکس‌های این پرونده بعد از ذخیره در سیستم، از گوشی پاک شده‌اند. فقط اطلاعات و لیست مدارک مانده است.</div>
+    <div class="row" style="gap:8px"><button class="btn small" style="flex:1" id="stbtn">وضعیت</button><button class="btn small" style="flex:1" id="edit">ویرایش</button></div></div>`;
+  let last = "";
+  (sn.docs || []).forEach(([title, kind, st, g, vi], i) => {
+    if (g !== last) { const nm = vi > 1 ? ((c.vx[vi - 2] || {}).name || "") : ""; html += `<div class="group row"><span style="flex:1">${GROUPS[g]}${nm ? " (" + esc(nm) + ")" : ""}</span></div>`; last = g; }
+    const later = st === "missing" && kind !== "req";
+    html += `<div class="doc" style="cursor:default"><span class="no ${st === "ok" ? "ok" : st === "partial" ? "partial" : ""}">${fa(i + 1)}</span>
+      <span class="t"><div>${esc(title)}</div></span><span class="status ${later ? "later" : st}">${later ? KIND_LABEL[kind] : STATUS[st]}</span></div>`;
+  });
+  $("#main").innerHTML = html;
+  $("#edit").onclick = editMeta;
+  $("#stbtn").onclick = () => openStatus(CASE, drawCase);
 }
 
 /* ---------- delete case (confirmed backup first, queue-safe) ---------- */
