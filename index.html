@@ -144,6 +144,13 @@ main{max-width:720px;margin:0 auto;padding:14px 14px 90px}
 #fcam .shut{width:76px;height:76px;border-radius:50%;border:5px solid #fff;background:rgba(255,255,255,.25);padding:0}
 #fcam .shut:active{background:rgba(255,255,255,.6)}
 #fcam .fbtn{min-width:88px;min-height:48px;border-radius:12px;background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.45);font:inherit;font-weight:700}
+#fcam .stp{display:inline-block;margin:0 4px;padding:4px 16px;border-radius:99px;border:1px solid rgba(255,255,255,.55);font-weight:700;font-size:14px}
+#fcam .stp.on{background:#fff;color:#000}
+#fcam .stp.done{background:#1E9E5A;border-color:#1E9E5A;color:#fff}
+#fcam .fmsg{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);background:rgba(30,158,90,.96);color:#fff;padding:16px 22px;border-radius:16px;font-weight:700;font-size:17px;line-height:1.8;text-align:center;opacity:0;pointer-events:none;transition:opacity .25s;max-width:80%}
+#fcam .fmsg.show{opacity:1}
+#fcam .fthumb{position:absolute;left:12px;top:12px;width:64px;height:44px;object-fit:cover;border:3px solid #1E9E5A;border-radius:8px;z-index:2}
+#fcam .fframe.ok{border-color:#3DDC84;border-width:5px}
 #fcam .fopt{display:flex;gap:8px;justify-content:center;margin-top:8px}
 #fcam .fchip{min-height:34px;padding:0 12px;border-radius:99px;background:rgba(0,0,0,.45);color:#fff;border:1px solid rgba(255,255,255,.5);font:inherit;font-size:12.5px}
 #fcam .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
@@ -525,7 +532,7 @@ async function renderHome() {
   for (const c of cases) {
     if (c.freed) { const sn = c.snap || {}; rows.push({...c, done: sn.done || 0, partial: sn.partial || 0, total: sn.total || 0, bytes: 0, safe: false, updated: c.freedAt || c.created}); continue; }
     const f = await caseFiles(c.id), live = f.filter(x => !x.removed);
-    rows.push({...c, ...sumOf(f, c), bytes: live.reduce((a, x) => a + (x.blob ? x.blob.size : 0), 0), safe: live.length > 0 && isSafeToDelete(c, f), updated: Math.max(c.created, ...f.map(x => x.created || 0))});
+    rows.push({...c, ...sumOf(f, c), bytes: live.reduce((a, x) => a + (x.blob ? x.blob.size : 0), 0), safe: live.length > 0 && isSafeToDelete(c, f), unsaved: live.filter(x => (x.created || 0) > (c.lastExport || 0)).length, updated: Math.max(c.created, ...f.map(x => x.created || 0))});
   }
   rows.sort((a, b) => b.updated - a.updated);
   const arch = c => stOf(c) === "paid";
@@ -581,6 +588,7 @@ function caseCard(c) {
     <div class="row"><b style="flex:1">${esc(caseTitle(c))}</b><span class="status later">${isBody(c) ? "بدنه" : "ثالث"}</span><span class="status ${c.done === c.total ? "ok" : "partial"}">${c.done === c.total ? "کامل" : "ناقص"}</span></div>
     ${metaLines(c)}
     ${statusBlock(c)}
+    ${c.unsaved ? `<div class="stline"><span class="status partial">${fa(c.unsaved)} عکس ذخیره‌نشده</span></div>` : ""}
     <div class="progress"><i style="width:${pct}%"></i></div>
     <div class="muted" style="margin-top:4px">${fa(c.done)} مدرک ضروری کامل از ${fa(c.total)}${c.partial ? "، " + fa(c.partial) + " ناقص" : ""}</div></button>
     <div class="del-row" style="gap:8px"><button class="btn small" data-stc="${esc(c.id)}">وضعیت</button>${paid ? "" : `<button class="btn small danger" data-del="${esc(c.id)}">حذف پرونده</button>`}</div></div>`;
@@ -635,13 +643,15 @@ function drawCase() {
   setBar(caseTitle(c), "#/");
   const strip = DOCS.filter(d => vis(d, c)).map(d => { const st = docStatus(d, (m[d.no] || []).length); return `<i class="${st === "missing" ? (d.kind === "req" ? "" : "later") : st}" title="${esc(d.title)}"></i>`; }).join("");
   const hd = caseHead(c, s);
+  const lastE = c.lastExport || 0, freshF = FILES.filter(f => !f.removed && (f.created || 0) > lastE), newN = lastE > 0 ? freshF.length : 0;
   const direct = DIR_OK() && !!lsGet("baseName"); // folder already chosen once: the main button saves straight to it
   let html = `<div class="card stack">
       ${hd.top}
       <div><div class="strip" aria-hidden="true">${strip}</div>
       <div style="margin-top:6px;font-weight:700;font-size:13.5px">${hd.sum}</div></div>
-      ${direct ? `<button class="btn primary block" id="zip">ذخیره در حافظه‌ی گوشی</button>
-      <button class="btn block" id="zip2">ذخیره به روش‌های دیگر (ZIP و …)</button>` : `<button class="btn primary block" id="zip">ذخیره‌ی پرونده</button>`}
+      ${newN ? `<button class="btn primary block" id="znew">ذخیره‌ی عکس‌های جدید (${fa(newN)})</button>` : ""}
+      ${direct ? `<button class="btn${newN ? "" : " primary"} block" id="zip">${newN ? "ذخیره‌ی کل پرونده" : "ذخیره در حافظه‌ی گوشی"}</button>
+      <button class="btn block" id="zip2">ذخیره به روش‌های دیگر (ZIP و …)</button>` : `<button class="btn${newN ? "" : " primary"} block" id="zip">ذخیره‌ی پرونده</button>`}
       <div class="row" style="gap:8px"><button class="btn small" style="flex:1" id="stbtn">وضعیت</button><button class="btn small" style="flex:1" id="edit">ویرایش</button>${stOf(c) === "paid" ? "" : `<button class="btn small danger" style="flex:1" id="del">حذف</button>`}</div></div>`;
   const IDG = {};
   sheetGroups(c).forEach(g => { g.first = g.nos.slice().sort((a, b) => DOC(a).ord - DOC(b).ord)[0]; g.nos.forEach(no => IDG[no] = g); });
@@ -695,6 +705,8 @@ function drawCase() {
     saveToFolder(live).catch(e => askFolder(live, undefined, "خطای غیرمنتظره", String(e && e.stack || e)));
   } : exportZip;
   const z2 = $("#zip2"); if (z2) z2.onclick = exportZip;
+  const zn_ = $("#znew");
+  if (zn_) zn_.onclick = direct ? () => saveToFolder(freshF).catch(e => askFolder(freshF, undefined, "خطای غیرمنتظره", String(e && e.stack || e))) : () => buildZip(freshF);
 }
 function addVictim() {
   const v = nVict(CASE) + 1;
@@ -857,9 +869,10 @@ async function framedCamera(no) {
   catch (e) { return camHelp(no, e); }
   try { await stream.getVideoTracks()[0].applyConstraints({advanced: [{focusMode: "continuous"}, {whiteBalanceMode: "continuous"}, {exposureMode: "continuous"}]}); } catch (e) {}
   const card = isCardDoc(d), L = card ? 1.586 : 1.414, waitingBack = filesOf(no).some(f => f.half);
-  let land = card || /برگ سبز/.test(d.title), shots = 0, geo = null, multi = lsGet("camMulti") === "1", fix = lsGet("camFix") !== "0";
+  let frontUrl = null, land = card || /برگ سبز/.test(d.title), shots = 0, geo = null, multi = lsGet("camMulti") === "1", fix = lsGet("camFix") !== "0";
   const ov = document.createElement("div"); ov.id = "fcam";
   ov.innerHTML = `<video playsinline muted autoplay></video><div class="fframe"></div><div class="flash"></div>
+    <img class="fthumb" alt="" hidden><div class="fmsg"></div>
     <div class="ftop"><b></b><span></span><div class="fopt"><button class="fchip" id="f_multi"></button><button class="fchip" id="f_fix"></button></div></div>
     <div class="fbot"><button class="fbtn" id="f_done">تمام</button><button class="shut" id="f_shot" aria-label="گرفتن عکس"></button><button class="fbtn" id="f_rot">چرخش کادر</button></div>`;
   document.body.appendChild(ov);
@@ -867,8 +880,10 @@ async function framedCamera(no) {
   v.srcObject = stream; v.play().catch(() => {});
   const ui = () => {
     const side = d.pair ? ((shots % 2 === 0) !== waitingBack ? "عکس رو" : "عکس پشت") : "";
-    tb.textContent = d.title + (side ? " — " + side : "");
-    ts.textContent = d.pair ? "مدرک را داخل کادر بگذارید و دکمه‌ی گرد را بزنید" : (multi ? (shots ? fa(shots) + " عکس گرفته شد · پایان با «تمام»" : "مدرک را داخل کادر بگذارید و دکمه‌ی گرد را بزنید") : "مدرک را داخل کادر بگذارید و دکمه‌ی گرد را بزنید");
+    tb.textContent = d.title;
+    const step = (shots % 2 === 0) !== waitingBack ? "front" : "back";
+    if (d.pair) ts.innerHTML = `<span class="stp ${step === "back" ? "done" : "on"}">${step === "back" ? "✓ " : ""}رو</span><span class="stp ${step === "back" ? "on" : ""}">پشت</span>`;
+    else ts.textContent = (multi ? (shots ? fa(shots) + " عکس گرفته شد · پایان با «تمام»" : "مدرک را داخل کادر بگذارید و دکمه‌ی گرد را بزنید") : "مدرک را داخل کادر بگذارید و دکمه‌ی گرد را بزنید");
     ov.querySelector("#f_multi").textContent = "پشت‌سرهم: " + (multi ? "روشن" : "خاموش");
     ov.querySelector("#f_fix").textContent = "اصلاح رنگ: " + (fix ? "روشن" : "خاموش");
   };
@@ -878,7 +893,7 @@ async function framedCamera(no) {
     Object.assign(fr.style, {left: fx + "px", top: fy + "px", width: fw + "px", height: fh + "px"});
     geo = {cw, ch, fx, fy, fw, fh};
   };
-  const close = () => { window.removeEventListener("resize", layout); window.removeEventListener("hashchange", close); stream.getTracks().forEach(t => t.stop()); ov.remove(); };
+  const close = () => { window.removeEventListener("resize", layout); window.removeEventListener("hashchange", close); stream.getTracks().forEach(t => t.stop()); if (frontUrl) URL.revokeObjectURL(frontUrl); ov.remove(); };
   window.addEventListener("resize", layout); window.addEventListener("hashchange", close);
   layout(); ui();
   ov.querySelector("#f_done").onclick = close;
@@ -900,10 +915,28 @@ async function framedCamera(no) {
     c.toBlob(b => {
       if (!b) return;
       shots++; ui();
+      if (wasFront) {
+        const th = ov.querySelector(".fthumb"), mg = ov.querySelector(".fmsg");
+        if (frontUrl) URL.revokeObjectURL(frontUrl);
+        frontUrl = URL.createObjectURL(b); th.src = frontUrl; th.hidden = false;
+        mg.innerHTML = "✓ رو گرفته شد<br>حالا پشت را بگیرید"; mg.classList.add("show"); setTimeout(() => mg.classList.remove("show"), 1800);
+        fr.classList.add("ok"); setTimeout(() => fr.classList.remove("ok"), 1400);
+        if (navigator.vibrate) navigator.vibrate([40, 70, 40]);
+      }
       enqueue(no, [new File([b], "frame.jpg", {type: "image/jpeg"})], true);
       if (!multi && !wasFront) close(); // one step: the shot is saved and the camera closes (after the front of a two-sided document it stays open for the back)
     }, "image/jpeg", 0.93);
   };
+}
+
+function nextDocNo(no) {
+  const m = countsFrom(FILES), list = DOCS.filter(d => vis(d, CASE)), i = list.findIndex(d => d.no === no);
+  if (i < 0) return null;
+  for (let k = 1; k < list.length; k++) {
+    const d = list[(i + k) % list.length];
+    if (d.kind === "req" && canFrame(d) && docStatus(d, (m[d.no] || []).length) !== "ok") return d.no;
+  }
+  return null;
 }
 
 /* ---------- document sheet ---------- */
@@ -915,6 +948,7 @@ let uid = 1;
 function drawDoc(no) {
   revokeThumbs();
   const d = DOC(no), files = filesOf(no), nm = files.filter(f => !f.half).length, waiting = files.some(f => f.half);
+  const nx = docStatus(d, nm) === "ok" ? nextDocNo(no) : null;
   const pend = pending.filter(p => p.no === no && p.caseId === CASE.id);
   const hint = d.max && d.max !== d.min ? `${fa(d.min)} تا ${fa(d.max)} ${d.no === 10 ? "برگ" : "عکس"}` : (d.min > 1 ? `حداقل ${fa(d.min)} تصویر` : "");
   const tiles = files.map((r, i) => {
@@ -931,7 +965,8 @@ function drawDoc(no) {
     ${d.kind !== "req" ? `<div class="muted">${kindNote(d)}.${d.kind === "sys" ? ` اگر خودتان روی کامپیوتر اضافه می‌کنید، نام فایل را با شماره‌ی <b>${pad(baseOf(d))}</b> شروع کنید تا در ترتیب بنشیند:</div><div class="card" dir="rtl" style="margin-top:6px;word-break:break-all"><bdi>${esc(futureName(d))}</bdi>` : ""}</div>` : ""}
     ${tiles ? `<div class="grid">${tiles}</div>` : `<div class="empty">هنوز تصویری برای این مدرک ثبت نشده.</div>`}
     ${canFrame(d) ? `<button class="btn primary block" id="fcambtn">دوربین با کادر</button>` : ""}
-    <div class="row" style="gap:8px${canFrame(d) ? ";margin-top:8px" : ""}">
+    ${nx ? `<button class="btn primary block" id="nextdoc" style="margin-top:8px">مدرک بعدی: ${esc(DOC(nx).title)}</button>` : ""}
+    <div class="row" style="gap:8px${canFrame(d) || nx ? ";margin-top:8px" : ""}">
       <button class="btn${canFrame(d) ? "" : " primary"}" style="flex:1" id="cam">${canFrame(d) ? "دوربین گوشی" : "دوربین"}</button>
       <button class="btn" style="flex:1" id="gal">گالری یا فایل</button>
     </div>
@@ -945,6 +980,8 @@ function drawDoc(no) {
   $("#bg").onclick = e => { if (e.target.id === "bg") leave(); };
   $("#cropopt").onchange = e => lsSet("cropAfter", e.target.checked ? "1" : "0");
   const fb = $("#fcambtn"); if (fb) fb.onclick = () => framedCamera(no);
+  const nd = $("#nextdoc");
+  if (nd) nd.onclick = () => { const g = sheetGroups(CASE).find(x => x.nos.includes(nx)); RET = g || null; drawDoc(nx); framedCamera(nx); };
   $("#cam").onclick = () => $("#in_cam").click();
   $("#gal").onclick = () => $("#in_gal").click();
   for (const id of ["in_cam", "in_gal"]) $("#" + id).onchange = e => { enqueue(no, [...e.target.files]); e.target.value = ""; };
