@@ -131,7 +131,10 @@ main{max-width:720px;margin:0 auto;padding:14px 14px 90px}
 .note{margin-top:4px;white-space:pre-wrap}
 .sheet .stopt{justify-content:flex-start}
 .slotimg{flex:none;width:72px;height:48px;border-radius:8px;object-fit:contain;background:var(--bg);border:1px solid var(--line)}
-.thumbs{display:flex;gap:6px;margin-top:6px}
+.thumbs{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.thumbs.m5{gap:4px;flex-wrap:nowrap}
+.thumbs.m5 .slotimg{width:38px;height:30px;border-radius:6px}
+.thumbs .more{align-self:center;font-weight:700;font-size:12px;color:var(--muted)}
 .thumbs .slotimg,.thumbs .slotbox{width:64px;height:44px}
 .slotbox{flex:none;border-radius:8px;border:1px dashed #C5CED7}
 #fcam{position:fixed;inset:0;z-index:100;background:#000;color:#fff;overflow:hidden;touch-action:none}
@@ -151,7 +154,12 @@ main{max-width:720px;margin:0 auto;padding:14px 14px 90px}
 #fcam .fmsg.show{opacity:1}
 #fcam .fthumb{position:absolute;left:12px;top:12px;width:64px;height:44px;object-fit:cover;border:3px solid #1E9E5A;border-radius:8px;z-index:2}
 #fcam .fframe.ok{border-color:#3DDC84;border-width:5px}
-#fcam .fopt{display:flex;gap:8px;justify-content:center;margin-top:8px}
+#fcam .ftick{position:absolute;left:50%;top:46%;width:96px;height:96px;margin:-48px 0 0 -48px;border-radius:50%;background:rgba(30,158,90,.93);color:#fff;font-size:60px;line-height:96px;text-align:center;opacity:0;transform:scale(.6);pointer-events:none;transition:opacity .18s,transform .18s}
+#fcam .ftick.pop{opacity:1;transform:scale(1)}
+#fcam .fcount{position:absolute;right:12px;top:12px;min-width:44px;height:38px;padding:0 12px;border-radius:19px;background:#1E9E5A;color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;z-index:2}
+#fcam .fres{margin-top:6px;font-size:11px;opacity:.75;direction:ltr}
+#fcam .ffocus{position:fixed;width:64px;height:64px;margin:-32px 0 0 -32px;border:2px solid #FFD54A;border-radius:50%;pointer-events:none;opacity:0;transition:opacity .2s}
+#fcam .fopt{flex-wrap:wrap;display:flex;gap:8px;justify-content:center;margin-top:8px}
 #fcam .fchip{min-height:34px;padding:0 12px;border-radius:99px;background:rgba(0,0,0,.45);color:#fff;border:1px solid rgba(255,255,255,.5);font:inherit;font-size:12.5px}
 #fcam .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
 .miss{margin:0;padding-inline-start:20px;font-size:12px;color:var(--muted)}
@@ -221,19 +229,23 @@ const BODY0 = [
   [3,"صورت‌وضعیت","b_sys","system","sys"],
   [4,"سنهاب","b_sys","system","sys"],
   [5,"برگه اعلام حادثه","b_acc","customer","req"],
-  [6,"کروکی یا گزارش پلیس","b_acc","customer","req"],
-  [7,"گواهینامه (پشت و رو)","b_vic","customer","req"],
-  [8,"کارت خودرو (پشت و رو)","b_vic","customer","req"],
-  [9,"کارت ملی","b_vic","customer","req"],
-  [10,"برگ سبز","b_vic","customer","opt"],
-  [11,"فاکتورها","b_vic","customer","req"],
-  [12,"عکس‌های خسارت","b_exp","field","req"],
-  [13,"برگه کارشناسی","b_exp","field","req"],
-  [14,"برگه آنالیز","b_exp","field","req"],
-  [15,"برگ خلاصه پرونده","b_fin","system","sys"],
+  [6,"بیمه‌نامه ثالث","b_acc","system","sys"],
+  [7,"کروکی یا گزارش پلیس","b_acc","customer","req"],
+  [8,"گواهینامه (پشت و رو)","b_vic","customer","req"],
+  [9,"کارت خودرو (پشت و رو)","b_vic","customer","req"],
+  [10,"کارت ملی","b_vic","customer","req"],
+  [11,"برگ سبز","b_vic","customer","opt"],
+  [12,"فاکتورها","b_vic","customer","req"],
+  [13,"عکس‌های خسارت","b_exp","field","req"],
+  [14,"برگه کارشناسی","b_exp","field","req"],
+  [15,"برگه آنالیز","b_exp","field","req"],
+  [16,"رسید وجه","payment","system","sys"],
+  [17,"برگه نهایی صورت‌حساب","payment","system","sys"],
+  [18,"برگه تسویه‌حساب","payment","system","sys"],
+  [19,"برگ خلاصه پرونده","b_fin","system","sys"],
 ];
 const BODY_DOCS = BODY0.map((d, i) => ({no:d[0], title:d[1], group:d[2], source:d[3], kind:d[4], min:1, max:null,
-  vi:1, fin:false, base:d[0], ord:i, pair:[7,8].includes(d[0]), key:[5,7,8,9,12].includes(d[0]), car: d[0] === 12}));
+  vi:1, fin:false, base:d[0], ord:i, pair:[8,9].includes(d[0]), key:[5,8,9,10,13].includes(d[0]), car: d[0] === 13}));
 let DOCS = THIRD_DOCS;
 const docsOf = c => (c && c.type === "body") ? BODY_DOCS : THIRD_DOCS;
 const isBody = c => !!c && c.type === "body";
@@ -414,11 +426,17 @@ async function assignCodes() {
   const used = new Set(cs.filter(c => c.code).map(c => c.code));
   for (const c of cs) if (!c.code) { c.code = makeCode(c.date_fa, c.tag, used); used.add(c.code); await putCase(c); }
 }
+const BODY_MAP2 = {6: 7, 7: 8, 8: 9, 9: 10, 10: 11, 11: 12, 12: 13, 13: 14, 14: 15, 15: 19};
 async function migrateBody() {
   for (const c of await allCases()) {
-    if (c.type !== "body" || c.bm) continue;
-    for (const f of await caseFiles(c.id)) if (f.no >= 9) { f.no += 1; await putFile(f); }
-    c.bm = 1; await putCase(c);
+    if (c.type !== "body" || (c.bm || 0) >= 2) continue;
+    for (const f of await caseFiles(c.id)) {
+      let n = f.no;
+      if (!c.bm && n >= 9) n += 1;          // first migration: national card was inserted
+      if (BODY_MAP2[n]) n = BODY_MAP2[n];   // second: بیمه‌نامه ثالث + payment documents inserted
+      if (n !== f.no) { f.no = n; await putFile(f); }
+    }
+    c.bm = 2; await putCase(c);
   }
 }
 const folderOf = c => c.code || codeBase(c.date_fa);
@@ -617,7 +635,7 @@ function renderNew(type) {
     const tag = cleanTag(f.get("tag"));
     if (!tag) return toast("شناسه‌ی کارشناس را وارد کنید");
     lsSet("userTag", tag);
-    const c = {type: body ? "body" : "third", bm: 1, st: "expert", sr: "reg", since: Date.now(), tag, id: "c" + Date.now().toString(36), created: Date.now(), culprit: String(f.get("culprit") || "").trim(), victim: String(f.get("victim")).trim(),
+    const c = {type: body ? "body" : "third", bm: 2, st: "expert", sr: "reg", since: Date.now(), tag, id: "c" + Date.now().toString(36), created: Date.now(), culprit: String(f.get("culprit") || "").trim(), victim: String(f.get("victim")).trim(),
       car_culprit: String(f.get("car_culprit") || "").trim(), car_victim: String(f.get("car_victim")).trim(),
       number: String(f.get("number")).trim(), notes: String(f.get("notes")).trim(),
       date_fa: readJdate("jd_new")};
@@ -683,10 +701,11 @@ function drawCase() {
     DISPNO[d.no] = seq;
     const n = (m[d.no] || []).length, st = docStatus(d, n), hf = FILES.some(f => f.no === d.no && f.half && !f.removed);
     const need = d.min > 1 ? `حداقل ${fa(d.min)} تصویر` : "";
-    const lf = lastImg(d.no), nc = st === "ok" ? "ok" : (st === "partial" || hf ? "partial" : "");
+    const imgs = filesOf(d.no).filter(f => f.ext !== "pdf"), lf = imgs.length === 1 ? imgs[0] : null, nc = st === "ok" ? "ok" : (st === "partial" || hf ? "partial" : "");
+    const multiTh = imgs.length > 1 ? `<div class="thumbs m5">${imgs.slice(-5).map(f => `<img class="slotimg" data-tf="${f.id}" alt="" hidden>`).join("")}${imgs.length > 5 ? `<span class="more">+${fa(imgs.length - 5)}</span>` : ""}</div>` : "";
     html += `<button class="doc" data-no="${d.no}">
       <span class="no ${nc}">${fa(seq)}</span>
-      <span class="t"><div>${esc(d.title)}</div><div class="muted">${SOURCES[d.source]}${n ? "، " + fa(n) + " فایل" : (hf ? "، رو ثبت شد؛ منتظر عکس پشت" : need ? "، " + need : "")}</div></span>
+      <span class="t"><div>${esc(d.title)}</div><div class="muted">${SOURCES[d.source]}${n ? "، " + fa(n) + " فایل" : (hf ? "، رو ثبت شد؛ منتظر عکس پشت" : need ? "، " + need : "")}</div>${multiTh}</span>
       ${lf ? `<img class="slotimg" data-tf="${lf.id}" alt="" hidden>` : ""}
       <span class="status ${stClass(d, st)}">${stLabel(d, st)}</span></button>`;
   }
@@ -822,7 +841,8 @@ function openGroup(g) {
 
 /* ---------- in-app camera with a document-shaped frame (everything except car photos) ---------- */
 const isCardDoc = d => /گواهینامه|کارت/.test(d.title);
-const canFrame = d => d.source !== "system" && !d.car;
+const canFrame = d => d.source !== "system" && /گواهینامه|کارت خودرو|کارت ملی/.test(d.title);
+const hasCam = d => canFrame(d) || !!d.car;   // documents that have the in-app camera
 function camHelp(no, e) {
   const name = e && e.name, secure = window.isSecureContext;
   let why, steps;
@@ -861,72 +881,159 @@ function autoColor(c) {
   for (let i = 0; i < d.length; i += 4) { d[i] = lr[d[i]]; d[i + 1] = lg[d[i + 1]]; d[i + 2] = lb[d[i + 2]]; }
   g.putImageData(img, 0, 0);
 }
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const blobP = (c, q) => new Promise(r => c.toBlob(r, "image/jpeg", q));
+const sharpC = document.createElement("canvas"), sharpX = sharpC.getContext("2d", {willReadFrequently: true});
+/* sharpness score (variance of the Laplacian on a small copy): higher = less blur */
+function sharpness(bmp) {
+  const W = 640, H = Math.max(8, Math.round(bmp.height * W / bmp.width));
+  sharpC.width = W; sharpC.height = H; sharpX.drawImage(bmp, 0, 0, W, H);
+  const d = sharpX.getImageData(0, 0, W, H).data, g = new Float32Array(W * H);
+  for (let i = 0, j = 0; i < d.length; i += 4, j++) g[j] = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
+  let sum = 0, n = 0;
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const j = y * W + x, l = 4 * g[j] - g[j - 1] - g[j + 1] - g[j - W] - g[j + W]; sum += l * l; n++; }
+  return sum / n;
+}
+async function shrinkBlob(b, max) {
+  const bmp = await createImageBitmap(b), w = bmp.width, h = bmp.height;
+  if (Math.max(w, h) <= max) { if (bmp.close) bmp.close(); return {blob: b, w, h}; }
+  const k = max / Math.max(w, h), c = document.createElement("canvas"); c.width = Math.round(w * k); c.height = Math.round(h * k);
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height); if (bmp.close) bmp.close();
+  return {blob: await blobP(c, 0.92), w, h};
+}
+/* in-app camera. Documents (licence, car card, national card): frame + sharpest of 4 frames.
+   Car photos: no frame, full-resolution still photo, camera stays open, a green tick confirms every shot. */
 async function framedCamera(no) {
-  const d = DOC(no);
+  const d = DOC(no), carMode = !!d.car;
   if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return camHelp(no, {name: "Unsupported"});
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: "environment"}, width: {ideal: 4032}, height: {ideal: 3024}}, audio: false}); }
   catch (e) { return camHelp(no, e); }
-  try { await stream.getVideoTracks()[0].applyConstraints({advanced: [{focusMode: "continuous"}, {whiteBalanceMode: "continuous"}, {exposureMode: "continuous"}]}); } catch (e) {}
-  const card = isCardDoc(d), L = card ? 1.586 : 1.414, waitingBack = filesOf(no).some(f => f.half);
-  let frontUrl = null, land = card || /برگ سبز/.test(d.title), shots = 0, geo = null, multi = lsGet("camMulti") === "1", fix = lsGet("camFix") !== "0";
+  const track = stream.getVideoTracks()[0];
+  try { await track.applyConstraints({advanced: [{focusMode: "continuous"}, {whiteBalanceMode: "continuous"}, {exposureMode: "continuous"}]}); } catch (e) {}
+  let caps = {}; try { caps = track.getCapabilities ? track.getCapabilities() : {}; } catch (e) {}
+  let ic = null; if (carMode && window.ImageCapture) { try { ic = new ImageCapture(track); } catch (e) {} }
+  const card = !carMode && isCardDoc(d), L = card ? 1.586 : 1.414, waitingBack = filesOf(no).some(f => f.half);
+  let frontUrl = null, lastUrl = null, land = card || /برگ سبز/.test(d.title), shots = 0, geo = null, busy = false, torch = false, photoRes = "";
+  let multi = carMode ? true : lsGet("camMulti") === "1", fix = lsGet("camFix") !== "0", auto = lsGet("camAuto") === "1";
   const ov = document.createElement("div"); ov.id = "fcam";
-  ov.innerHTML = `<video playsinline muted autoplay></video><div class="fframe"></div><div class="flash"></div>
-    <img class="fthumb" alt="" hidden><div class="fmsg"></div>
-    <div class="ftop"><b></b><span></span><div class="fopt"><button class="fchip" id="f_multi"></button><button class="fchip" id="f_fix"></button></div></div>
-    <div class="fbot"><button class="fbtn" id="f_done">تمام</button><button class="shut" id="f_shot" aria-label="گرفتن عکس"></button><button class="fbtn" id="f_rot">چرخش کادر</button></div>`;
+  ov.innerHTML = `<video playsinline muted autoplay></video>${carMode ? "" : `<div class="fframe"></div>`}<div class="flash"></div><div class="ftick">✓</div><div class="ffocus"></div>
+    <img class="fthumb" alt="" hidden><div class="fcount" hidden></div><div class="fmsg"></div>
+    <div class="ftop"><b></b><span></span><div class="fopt">${carMode ? "" : `<button class="fchip" id="f_multi"></button><button class="fchip" id="f_fix"></button>`}<button class="fchip" id="f_auto"></button>${caps.torch ? `<button class="fchip" id="f_torch"></button>` : ""}</div><div class="fres"></div></div>
+    <div class="fbot"><button class="fbtn" id="f_done">تمام</button><button class="shut" id="f_shot" aria-label="گرفتن عکس"></button>${carMode ? `<span style="min-width:88px"></span>` : `<button class="fbtn" id="f_rot">چرخش کادر</button>`}</div>`;
   document.body.appendChild(ov);
-  const v = ov.querySelector("video"), fr = ov.querySelector(".fframe"), fl = ov.querySelector(".flash"), tb = ov.querySelector(".ftop b"), ts = ov.querySelector(".ftop span");
+  const q = sel => ov.querySelector(sel), v = q("video"), fr = q(".fframe"), fl = q(".flash"), tb = q(".ftop b"), ts = q(".ftop span"), shut = q("#f_shot"), res = q(".fres");
   v.srcObject = stream; v.play().catch(() => {});
+  const setRes = () => { res.textContent = "زنده: " + (v.videoWidth || "؟") + "×" + (v.videoHeight || "؟") + (photoRes ? " · عکس: " + photoRes : ""); };
+  v.addEventListener("loadedmetadata", setRes);
   const ui = () => {
-    const side = d.pair ? ((shots % 2 === 0) !== waitingBack ? "عکس رو" : "عکس پشت") : "";
     tb.textContent = d.title;
     const step = (shots % 2 === 0) !== waitingBack ? "front" : "back";
     if (d.pair) ts.innerHTML = `<span class="stp ${step === "back" ? "done" : "on"}">${step === "back" ? "✓ " : ""}رو</span><span class="stp ${step === "back" ? "on" : ""}">پشت</span>`;
-    else ts.textContent = (multi ? (shots ? fa(shots) + " عکس گرفته شد · پایان با «تمام»" : "مدرک را داخل کادر بگذارید و دکمه‌ی گرد را بزنید") : "مدرک را داخل کادر بگذارید و دکمه‌ی گرد را بزنید");
-    ov.querySelector("#f_multi").textContent = "پشت‌سرهم: " + (multi ? "روشن" : "خاموش");
-    ov.querySelector("#f_fix").textContent = "اصلاح رنگ: " + (fix ? "روشن" : "خاموش");
+    else ts.textContent = carMode ? "هر بار دکمه‌ی گرد را بزنید؛ تأیید نمی‌خواهد" : (multi && shots ? fa(shots) + " عکس گرفته شد · پایان با «تمام»" : "مدرک را داخل کادر بگذارید و دکمه‌ی گرد را بزنید");
+    if (q("#f_multi")) q("#f_multi").textContent = "پشت‌سرهم: " + (multi ? "روشن" : "خاموش");
+    if (q("#f_fix")) q("#f_fix").textContent = "اصلاح رنگ: " + (fix ? "روشن" : "خاموش");
+    q("#f_auto").textContent = "خودکار: " + (auto ? "روشن" : "خاموش");
+    if (q("#f_torch")) q("#f_torch").textContent = "چراغ: " + (torch ? "روشن" : "خاموش");
+    setRes();
   };
   const layout = () => {
+    if (carMode) return;
     const cw = ov.clientWidth, ch = ov.clientHeight, top = 128, bot = 150, aw = cw * 0.94, ah = ch - top - bot, a = land ? L : 1 / L;
     const fw = Math.min(aw, ah * a), fh = fw / a, fx = (cw - fw) / 2, fy = top + (ah - fh) / 2;
     Object.assign(fr.style, {left: fx + "px", top: fy + "px", width: fw + "px", height: fh + "px"});
     geo = {cw, ch, fx, fy, fw, fh};
   };
-  const close = () => { window.removeEventListener("resize", layout); window.removeEventListener("hashchange", close); stream.getTracks().forEach(t => t.stop()); if (frontUrl) URL.revokeObjectURL(frontUrl); ov.remove(); };
+  let timer = null;
+  const close = () => { clearInterval(timer); window.removeEventListener("resize", layout); window.removeEventListener("hashchange", close); stream.getTracks().forEach(t => t.stop()); if (frontUrl) URL.revokeObjectURL(frontUrl); if (lastUrl) URL.revokeObjectURL(lastUrl); ov.remove(); };
   window.addEventListener("resize", layout); window.addEventListener("hashchange", close);
   layout(); ui();
-  ov.querySelector("#f_done").onclick = close;
-  ov.querySelector("#f_rot").onclick = () => { land = !land; layout(); };
-  ov.querySelector("#f_multi").onclick = () => { multi = !multi; lsSet("camMulti", multi ? "1" : "0"); ui(); };
-  ov.querySelector("#f_fix").onclick = () => { fix = !fix; lsSet("camFix", fix ? "1" : "0"); ui(); };
-  ov.querySelector("#f_shot").onclick = () => {
-    const vw = v.videoWidth, vh = v.videoHeight; if (!vw || !vh) return;
-    const {cw, ch, fx, fy, fw, fh} = geo, sc = Math.max(cw / vw, ch / vh), offX = (cw - vw * sc) / 2, offY = (ch - vh * sc) / 2, m = fw * 0.02;
-    const x0 = Math.max(0, (fx - m - offX) / sc), y0 = Math.max(0, (fy - m - offY) / sc);
-    const x1 = Math.min(vw, (fx + fw + m - offX) / sc), y1 = Math.min(vh, (fy + fh + m - offY) / sc);
-    const w = x1 - x0, h = y1 - y0, k = Math.min(1, 3200 / Math.max(w, h));
-    const c = document.createElement("canvas"); c.width = Math.round(w * k); c.height = Math.round(h * k);
-    c.getContext("2d").drawImage(v, x0, y0, w, h, 0, 0, c.width, c.height);
+  /* --- the shot itself --- */
+  const cropRect = () => {
+    const vw = v.videoWidth, vh = v.videoHeight, {cw, ch, fx, fy, fw, fh} = geo, sc = Math.max(cw / vw, ch / vh), offX = (cw - vw * sc) / 2, offY = (ch - vh * sc) / 2, m = fw * 0.02;
+    const x0 = Math.max(0, (fx - m - offX) / sc), y0 = Math.max(0, (fy - m - offY) / sc), x1 = Math.min(vw, (fx + fw + m - offX) / sc), y1 = Math.min(vh, (fy + fh + m - offY) / sc);
+    return {x: Math.round(x0), y: Math.round(y0), w: Math.round(x1 - x0), h: Math.round(y1 - y0)};
+  };
+  async function shootDoc() {        // sharpest of 4 frames (about 0.3 s)
+    if (!v.videoWidth || !v.videoHeight) return null;
+    const r = cropRect(); let best = null, bestS = -1;
+    for (let i = 0; i < 4; i++) {
+      const bmp = await createImageBitmap(v, r.x, r.y, r.w, r.h), sc = sharpness(bmp);
+      if (sc > bestS) { if (best && best.close) best.close(); best = bmp; bestS = sc; } else if (bmp.close) bmp.close();
+      if (i < 3) await sleep(55);
+    }
+    const k = Math.min(1, 3200 / Math.max(r.w, r.h)), c = document.createElement("canvas"); c.width = Math.round(r.w * k); c.height = Math.round(r.h * k);
+    c.getContext("2d").drawImage(best, 0, 0, c.width, c.height); if (best.close) best.close();
     if (fix) { try { autoColor(c); } catch (e) {} }
+    return blobP(c, 0.93);
+  }
+  async function shootCar() {        // full-resolution still photo; falls back to a video frame
+    if (ic) {
+      try { const b = await ic.takePhoto(); if (b && b.size) return b; } catch (e) { ic = null; }
+    }
+    const vw = v.videoWidth, vh = v.videoHeight; if (!vw || !vh) return null;
+    const c = document.createElement("canvas"); c.width = vw; c.height = vh; c.getContext("2d").drawImage(v, 0, 0, vw, vh);
+    return blobP(c, 0.93);
+  }
+  const pop = el => { el.classList.add("pop"); setTimeout(() => el.classList.remove("pop"), 520); };
+  const shoot = async () => {
+    if (busy) return; busy = true;
     const wasFront = d.pair && ((shots % 2 === 0) !== waitingBack);
     fl.style.opacity = ".7"; setTimeout(() => fl.style.opacity = "0", 90);
     if (navigator.vibrate) navigator.vibrate(30);
-    c.toBlob(b => {
-      if (!b) return;
-      shots++; ui();
+    let raw = null;
+    try { raw = carMode ? await shootCar() : await shootDoc(); } catch (e) { raw = null; }
+    busy = false;
+    if (!raw) return;
+    shots++; ui();
+    const done = (b) => {
+      if (carMode || wasFront) {
+        const th = q(".fthumb"), url = URL.createObjectURL(b);
+        if (carMode) { if (lastUrl) URL.revokeObjectURL(lastUrl); lastUrl = url; } else { if (frontUrl) URL.revokeObjectURL(frontUrl); frontUrl = url; }
+        th.src = url; th.hidden = false;
+      }
+      if (carMode) { const cn = q(".fcount"); cn.hidden = false; cn.textContent = "✓ " + fa(shots); pop(q(".ftick")); }
       if (wasFront) {
-        const th = ov.querySelector(".fthumb"), mg = ov.querySelector(".fmsg");
-        if (frontUrl) URL.revokeObjectURL(frontUrl);
-        frontUrl = URL.createObjectURL(b); th.src = frontUrl; th.hidden = false;
-        mg.innerHTML = "✓ رو گرفته شد<br>حالا پشت را بگیرید"; mg.classList.add("show"); setTimeout(() => mg.classList.remove("show"), 1800);
+        const mg = q(".fmsg"); mg.innerHTML = "✓ رو گرفته شد<br>حالا پشت را بگیرید"; mg.classList.add("show"); setTimeout(() => mg.classList.remove("show"), 1800);
         fr.classList.add("ok"); setTimeout(() => fr.classList.remove("ok"), 1400);
         if (navigator.vibrate) navigator.vibrate([40, 70, 40]);
       }
       enqueue(no, [new File([b], "frame.jpg", {type: "image/jpeg"})], true);
-      if (!multi && !wasFront) close(); // one step: the shot is saved and the camera closes (after the front of a two-sided document it stays open for the back)
-    }, "image/jpeg", 0.93);
+      if (!multi && !wasFront) close(); // one step: saved and closed (after the front of a two-sided document it stays open for the back)
+    };
+    if (carMode) {   // tick right away, shrink the big photo in the background
+      shrinkBlob(raw, 3000).then(r => { photoRes = r.w + "×" + r.h; setRes(); done(r.blob); }).catch(() => done(raw));
+    } else done(raw);
   };
+  shut.onclick = shoot;
+  q("#f_done").onclick = close;
+  if (q("#f_rot")) q("#f_rot").onclick = () => { land = !land; layout(); };
+  if (q("#f_multi")) q("#f_multi").onclick = () => { multi = !multi; lsSet("camMulti", multi ? "1" : "0"); ui(); };
+  if (q("#f_fix")) q("#f_fix").onclick = () => { fix = !fix; lsSet("camFix", fix ? "1" : "0"); ui(); };
+  q("#f_auto").onclick = () => { auto = !auto; lsSet("camAuto", auto ? "1" : "0"); armed = false; still = 0; prev = null; ui(); };
+  if (q("#f_torch")) q("#f_torch").onclick = async () => { torch = !torch; try { await track.applyConstraints({advanced: [{torch}]}); } catch (e) { torch = !torch; } ui(); };
+  /* --- tap to focus --- */
+  v.addEventListener("click", e => {
+    const r = v.getBoundingClientRect(), px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height, ring = q(".ffocus");
+    ring.style.left = e.clientX + "px"; ring.style.top = e.clientY + "px"; ring.style.opacity = "1"; setTimeout(() => ring.style.opacity = "0", 900);
+    track.applyConstraints({advanced: [{focusMode: "single-shot", pointsOfInterest: [{x: px, y: py}]}]})
+      .then(() => setTimeout(() => track.applyConstraints({advanced: [{focusMode: "continuous"}]}).catch(() => {}), 1500)).catch(() => {});
+  });
+  /* --- automatic shot: when the phone has been steady for ~0.5 s after it moved --- */
+  const mc = document.createElement("canvas"); mc.width = 48; mc.height = 36; const mx = mc.getContext("2d", {willReadFrequently: true});
+  let prev = null, still = 0, armed = false, lastAuto = 0;
+  timer = setInterval(() => {
+    if (!auto || busy || !v.videoWidth) { prev = null; still = 0; shut.style.boxShadow = ""; return; }
+    mx.drawImage(v, 0, 0, 48, 36); const px = mx.getImageData(0, 0, 48, 36).data;
+    if (prev) {
+      let sum = 0; for (let i = 0; i < px.length; i += 4) sum += Math.abs(px[i] - prev[i]);
+      const diff = sum / (px.length / 4);
+      if (diff > 6) { still = 0; armed = true; } else if (diff < 2.5) still++; else still = Math.max(0, still - 1);
+    }
+    prev = px;
+    shut.style.boxShadow = armed && still > 0 ? `0 0 0 ${Math.min(8, still * 1.4)}px #3DDC84` : "";
+    if (armed && still >= 6 && Date.now() - lastAuto > 1200) { armed = false; still = 0; lastAuto = Date.now(); shoot(); }
+  }, 90);
 }
 
 function nextDocNo(no) {
@@ -934,7 +1041,7 @@ function nextDocNo(no) {
   if (i < 0) return null;
   for (let k = 1; k < list.length; k++) {
     const d = list[(i + k) % list.length];
-    if (d.kind === "req" && canFrame(d) && docStatus(d, (m[d.no] || []).length) !== "ok") return d.no;
+    if (d.kind === "req" && hasCam(d) && docStatus(d, (m[d.no] || []).length) !== "ok") return d.no;
   }
   return null;
 }
@@ -964,10 +1071,10 @@ function drawDoc(no) {
     ${d.pair ? `<div class="muted">${waiting ? "عکس رو ثبت شد؛ حالا عکس پشت را بگیرید." : "اول عکس رو، بعد عکس پشت را بگیرید؛ خودکار کنار هم یک عکس می‌شوند."}</div>` : ""}
     ${d.kind !== "req" ? `<div class="muted">${kindNote(d)}.${d.kind === "sys" ? ` اگر خودتان روی کامپیوتر اضافه می‌کنید، نام فایل را با شماره‌ی <b>${pad(baseOf(d))}</b> شروع کنید تا در ترتیب بنشیند:</div><div class="card" dir="rtl" style="margin-top:6px;word-break:break-all"><bdi>${esc(futureName(d))}</bdi>` : ""}</div>` : ""}
     ${tiles ? `<div class="grid">${tiles}</div>` : `<div class="empty">هنوز تصویری برای این مدرک ثبت نشده.</div>`}
-    ${canFrame(d) ? `<button class="btn primary block" id="fcambtn">دوربین با کادر</button>` : ""}
+    ${hasCam(d) ? `<button class="btn primary block" id="fcambtn">${d.car ? "دوربین سریع (پشت‌سرهم)" : "دوربین با کادر"}</button>` : ""}
     ${nx ? `<button class="btn primary block" id="nextdoc" style="margin-top:8px">مدرک بعدی: ${esc(DOC(nx).title)}</button>` : ""}
-    <div class="row" style="gap:8px${canFrame(d) || nx ? ";margin-top:8px" : ""}">
-      <button class="btn${canFrame(d) ? "" : " primary"}" style="flex:1" id="cam">${canFrame(d) ? "دوربین گوشی" : "دوربین"}</button>
+    <div class="row" style="gap:8px${hasCam(d) || nx ? ";margin-top:8px" : ""}">
+      <button class="btn${hasCam(d) ? "" : " primary"}" style="flex:1" id="cam">${hasCam(d) ? "دوربین گوشی" : "دوربین"}</button>
       <button class="btn" style="flex:1" id="gal">گالری یا فایل</button>
     </div>
     <label class="opt"><input type="checkbox" id="cropopt" ${lsGet("cropAfter") === "1" ? "checked" : ""}>برش و چرخش بعد از هر عکس</label>
@@ -1152,7 +1259,7 @@ function cropImage(blob, mode) { // resolves a JPEG blob, or null when skipped/c
 
 /* ---------- one combined sheet per person (license, car card, national card) ---------- */
 function sheetGroups(c) {
-  if (isBody(c)) return [{label: "زیان‌دیده", name: c.victim, car: c.car_victim, nos: [7, 8, 9]}];
+  if (isBody(c)) return [{label: "زیان‌دیده", name: c.victim, car: c.car_victim, nos: [8, 9, 10]}];
   const out = [{label: "مقصر", name: c.culprit, car: c.car_culprit, nos: [4, 6, 5]},
     {label: "زیان‌دیده", name: c.victim, car: c.car_victim, nos: [12, 14, 13]}];
   (c.vx || []).forEach((x, i) => { const v = i + 2; out.push({label: "زیان‌دیده‌ی " + VNUM[v], name: x.name, car: x.car, nos: [v * 100 + 12, v * 100 + 14, v * 100 + 13]}); });
